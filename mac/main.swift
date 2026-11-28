@@ -505,8 +505,7 @@ final class PageView: WKWebView {
         ]),
         menu("View", [
             command("Search", "search", "l"),
-            command("Explore", "explore"),
-            command("Roadmap", "roadmap"),
+            command("Exploration Roadmap", "roadmap"),
             command("Following", "following"),
             .separator(),
             item("Actual Size", #selector(Shell.actualSize(_:)), target: shell),

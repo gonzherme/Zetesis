@@ -10,9 +10,6 @@ const state = {
   requestId: 0,
   documentRequestId: 0,
   view: "home",
-  roadmap: null,
-  roadmapTopic: "",
-  roadmapTopicFromIndex: false,
   draggedNotePath: "",
   draggedFolderPath: "",
   // Folders inside topics, in sidebar order: [{ path, label }].
@@ -33,17 +30,14 @@ const noteViewer = $("#note-viewer");
 const readerContent = $("#reader-content");
 const searchBar = $("#search-bar-container");
 const workspaceGrid = $("#workspace-grid");
-const roadmapView = $("#roadmap-view");
 const pageHeading = $("#page-heading");
 const homeHeading = $("#home-heading");
 const homeSuggestions = $("#home-suggestions");
 const appShell = $(".app-shell");
-const roadmapTopics = $("#roadmap-topics");
 const contextMenu = $("#context-menu");
 const helpOverlay = $("#help");
 const searchInput = $("#search-input");
 const pageMenuButton = $("#page-menu");
-const navRoadmap = $("#nav-roadmap");
 const navMap = $("#nav-map");
 const mapZoom = $("#map-zoom");
 const navFollowing = $("#nav-following");
@@ -80,18 +74,12 @@ function formatDate(value) {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(date);
 }
 
-const CHECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 // Symbols beside search results on the start page (notes show their file type instead).
 const HOME_RESULT_ICONS = {
   folder: folderSvg,
-  explore: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m14.8 9.2-1.6 4-4 1.6 1.6-4z"/></svg>',
   following: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5a13 13 0 0 1 13 13M5.5 11a7.5 7.5 0 0 1 7.5 7.5"/><circle cx="6.5" cy="17.5" r="1"/></svg>',
   map: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="7" height="5" rx="1.5"/><rect x="13.5" y="14" width="7" height="5" rx="1.5"/><path d="M10.5 7.5h3a2 2 0 0 1 2 2V14"/></svg>',
-  area: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7h10M9 12h10M9 17h10M5 7h.01M5 12h.01M5 17h.01"/></svg>',
-  item: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>',
-  done: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="m9 12.3 2.1 2.1 3.9-3.9"/></svg>',
 };
-const TRASH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5"/></svg>';
 
 // ── Menus and in-place editing ───────────────────────────────────────────────
 
@@ -190,40 +178,7 @@ function closeMenu() {
   closeContextMenu?.();
 }
 
-// Edit `element`'s text in place. `commit` gets the new text, "" if it was
-// cleared, or null if editing was cancelled with Escape.
-function editInline(element, text, commit, { selectAll = true } = {}) {
-  element.textContent = text;
-  element.contentEditable = "plaintext-only";
-  element.spellcheck = false;
-  element.focus();
-  const selection = getSelection();
-  selection.selectAllChildren(element);
-  if (!selectAll) selection.collapseToEnd();
-  let finished = false;
-  const finish = (save) => {
-    if (finished) return;
-    finished = true;
-    element.removeAttribute("contenteditable");
-    commit(save ? element.textContent.replace(/\s+/g, " ").trim() : null);
-  };
-  element.addEventListener("keydown", (event) => {
-    const step = stepKey(event);
-    if (event.key === "Enter" || step) {
-      event.preventDefault();
-      event.stopPropagation();
-      finish(true);
-      if (step) moveNav(step);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      finish(false);
-    }
-  });
-  element.addEventListener("blur", () => finish(true), { once: true });
-}
-
-// The ⋯ button beside the page title, for the folder or area on screen.
+// The ⋯ button beside the page title, for the folder on screen.
 let pageMenuItems = null;
 
 function setPageMenu(items) {
@@ -233,14 +188,11 @@ function setPageMenu(items) {
 
 // ── Moving through lists by keyboard ────────────────────────────────────────
 // As in Ergon: ⌃N/⌃P (or ↓/↑, j/k) select the next or previous line of the
-// list on screen (search results, a folder's notes, Explore),
-// Enter acts on it, and going past either end returns to the list's text
-// box. From a search box, the keys move through its results while you type.
+// list on screen (search results, a folder's notes), Enter opens it, and
+// going past either end returns to the search box. From the search box, the
+// keys move through its results while you type.
 
 const nav = { scope: "", key: null, position: -1 };
-// What the keyboard can do to a row: { activate, edit, remove, move(step) }.
-// Rows without an entry are clicked to activate.
-const rowActions = new WeakMap();
 
 function stepKey(event) {
   if (!event.ctrlKey || event.metaKey || event.altKey) return 0;
@@ -248,13 +200,13 @@ function stepKey(event) {
 }
 
 function navScope() {
-  return `${state.view}|${state.folder}|${state.roadmapTopic}`;
+  return `${state.view}|${state.folder}`;
 }
 
 function navRows() {
-  const container = { home: homeSuggestions, notes: noteList, roadmap: roadmapTopics }[state.view];
+  const container = { home: homeSuggestions, notes: noteList }[state.view];
   if (!container) return [];
-  return [...container.querySelectorAll(".home-result, .note-card, .plain-list .row")].filter((row) => row.offsetParent);
+  return [...container.querySelectorAll(".home-result, .note-card")].filter((row) => row.offsetParent);
 }
 
 function rowKey(row) {
@@ -294,9 +246,7 @@ const selectedRow = () => document.querySelector(".nav-selected");
 function moveNav(step) {
   const rows = navRows();
   const current = rows.findIndex((row) => row.classList.contains("nav-selected"));
-  const lastOpen = rows.findLastIndex((row) => !row.classList.contains("is-done"));
-  const last = lastOpen === -1 ? rows.length - 1 : lastOpen;
-  const next = current === -1 ? (step > 0 ? 0 : last) : current + step;
+  const next = current === -1 ? (step > 0 ? 0 : rows.length - 1) : current + step;
   // Past either end of the list is its text box, and from there back round.
   if (!rows[next]) {
     clearNav();
@@ -309,50 +259,19 @@ function moveNav(step) {
   setNav(next, rowKey(rows[next]));
 }
 
-// The text box that goes with the list on screen: the add box in Explore,
-// otherwise the search box.
-function listBox() {
-  if (state.view === "roadmap") return roadmapTopics.querySelector(".add-line .add-box");
-  return searchBar.hidden ? null : searchInput;
+// Past the ends of a list is the search box, when it's showing.
+function focusListBox() {
+  if (!searchBar.hidden) searchInput.focus();
 }
 
-function focusListBox({ scroll = true } = {}) {
-  const box = listBox();
-  if (box === searchInput) box.focus();
-  else focusEnd(box, { scroll });
-}
-
-function activateRow(row) {
-  const actions = rowActions.get(row);
-  if (actions?.activate) actions.activate();
-  else row.click();
-}
-
-// Move the selected row up or down its list (Explore). A move returns false
-// if there's nowhere to go, or the row's new key when that changes.
-function moveSelectedRow(step) {
-  const row = selectedRow();
-  const move = row && rowActions.get(row)?.move;
-  if (!move) return;
-  const position = nav.position;
-  Object.assign(nav, { key: null, position: position + step });
-  const moved = move(step);
-  if (moved === false) Object.assign(nav, { position });
-  else if (typeof moved === "string") nav.key = moved;
-  showNav();
-}
-
-// Escape in a list view goes up a level, as the breadcrumb reads: an Explore
-// area to Explore, a folder to the folder it's in, and Explore or a topic to
-// the start page. False where there's nowhere up to go.
+// Escape in a list view goes up a level, as the breadcrumb reads: a folder to
+// the folder it's in, and a topic or the Exploration Roadmap to the start page.
+// False where there's nowhere up to go.
 function goUp() {
   const toStartPage = () => {
     if (switchToHome({ syncUrl: false, retry: toStartPage })) history.pushState(null, "", "/");
   };
-  if (state.view === "roadmap") {
-    if (state.roadmapTopic) showAllRoadmapTopics();
-    else toStartPage();
-  } else if (state.view === "map") {
+  if (state.view === "map") {
     toStartPage();
   } else if (state.view === "notes") {
     const parent = parentPath(state.folder);
@@ -390,7 +309,7 @@ document.addEventListener("keydown", (event) => {
       const row = selectedRow() || (state.view === "home" ? navRows()[0] : null);
       if (row) {
         event.preventDefault();
-        activateRow(row);
+        row.click();
       }
     }
     return;
@@ -408,7 +327,7 @@ document.addEventListener("keydown", (event) => {
     helpOverlay.hidden = false;
     return;
   }
-  // Roadmap's map has keys of its own; Esc puts away its selection first.
+  // The Exploration Roadmap has keys of its own; Esc puts away its selection first.
   if (state.view === "map") {
     if (event.key === "Escape") {
       if (!clearMapSelection()) goUp();
@@ -421,38 +340,20 @@ document.addEventListener("keydown", (event) => {
     if (!goUp()) clearNav();
     return;
   }
-  if (event.key === "n" && state.view === "roadmap") {
-    event.preventDefault();
-    // The box of the list the selected line is in (on a section's heading, the section's own).
-    const place = selectedRow()?.dataset.place;
-    const box = place && roadmapTopics.querySelector(`.add-line[data-place="${place}"] .add-box`);
-    if (box) focusEnd(box);
-    else focusListBox();
-    return;
-  }
   const up = event.key === "ArrowUp" || event.key === "k";
   const down = event.key === "ArrowDown" || event.key === "j";
   if (up || down) {
     event.preventDefault();
-    if (event.altKey) moveSelectedRow(down ? 1 : -1);
-    else moveNav(down ? 1 : -1);
+    moveNav(down ? 1 : -1);
     return;
   }
-  // A held key repeats, and these act on a different row each time.
+  // A held key repeats, and would open a different row each time.
   const row = selectedRow();
   if (!row || event.repeat) return;
-  const actions = rowActions.get(row) || {};
-  if (event.key === "Enter" || event.key === " " || (event.key === "x" && row.dataset.kind === "item")) {
+  if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     nav.key = null;
-    activateRow(row);
-  } else if (event.key === "e" && actions.edit) {
-    event.preventDefault();
-    actions.edit();
-  } else if ((event.key === "Backspace" || event.key === "Delete") && actions.remove) {
-    event.preventDefault();
-    nav.key = null;
-    actions.remove();
+    row.click();
   }
 });
 
@@ -930,7 +831,6 @@ function highlightActiveFolder() {
   for (const row of folderTree.querySelectorAll(".tree-row")) {
     row.classList.remove("selected");
   }
-  navRoadmap.classList.toggle("active", state.view === "roadmap");
   navSearch.classList.toggle("active", state.view === "home");
   if (state.view === "home") navSearch.setAttribute("aria-current", "page");
   else navSearch.removeAttribute("aria-current");
@@ -947,8 +847,8 @@ function setHomePresentation(isHome) {
   homeHeading.hidden = !isHome;
   homeSuggestions.hidden = !isHome;
   searchBar.classList.toggle("home-search-bar", isHome);
-  $("#search-input").placeholder = isHome ? "Search notes, topics, and Explore" : "Search notes";
-  $("#search-input").setAttribute("aria-label", isHome ? "Search notes, topics, and Explore" : "Search notes");
+  $("#search-input").placeholder = isHome ? "Search notes and topics" : "Search notes";
+  $("#search-input").setAttribute("aria-label", isHome ? "Search notes and topics" : "Search notes");
   if (!isHome) homeSuggestions.replaceChildren();
 }
 
@@ -960,16 +860,12 @@ function switchToHome({ syncUrl = true, focus = true, retry = null } = {}) {
   state.view = "home";
   state.folder = "";
   state.query = "";
-  state.roadmapTopic = "";
-  state.roadmapTopicFromIndex = false;
   $("#search-input").value = "";
   $("#clear-search").hidden = true;
   homeSuggestions.replaceChildren();
   searchBar.hidden = false;
   workspaceGrid.hidden = true;
-  roadmapView.hidden = true;
   showMapView(false);
-  navRoadmap.classList.remove("active");
   highlightActiveFolder();
   setHomePresentation(true);
   if (syncUrl) history.replaceState(null, "", "/");
@@ -1068,25 +964,16 @@ function updateHeading() {
   }
 }
 
-function switchToNotes({ syncUrl = true, retry = null } = {}) {
-  if (!confirmDiscardEditor(retry || (() => switchToNotes({ syncUrl })))) return false;
+function switchToNotes({ retry = null } = {}) {
+  if (!confirmDiscardEditor(retry || (() => switchToNotes()))) return false;
   clearReader({ resetUrl: true });
-  const leavingRoadmap = state.view === "roadmap";
   state.view = "notes";
-  state.roadmapTopicFromIndex = false;
   setHomePresentation(false);
-  roadmapView.hidden = true;
   showMapView(false);
   searchBar.hidden = false;
   workspaceGrid.hidden = false;
-  navRoadmap.classList.remove("active");
   highlightActiveFolder();
   updateHeading();
-
-  if (leavingRoadmap && syncUrl) {
-    const url = state.selected ? `/?note=${encodeURIComponent(state.selected.path)}` : "/";
-    history.replaceState(null, "", url);
-  }
   return true;
 }
 
@@ -1120,150 +1007,8 @@ function confirmDiscardEditor(retry = null) {
   return false;
 }
 
-function updateRoadmapCounts() {
-  $("#roadmap-count").textContent = String(exploreAreas().reduce((count, area) => count + openCount(area), 0));
-}
 
-function updateRoadmapHeading() {
-  const selectedTopic = state.roadmapTopic;
-
-  $("#page-title").textContent = selectedTopic || "Explore";
-  const areaIndex = exploreAreas().findIndex((area) => area.name === selectedTopic);
-  setPageMenu(selectedTopic && areaIndex >= 0
-    ? () => [{ label: "New section", onPick: () => startNewSection([areaIndex]) }, ...areaMenu(areaIndex).filter((item) => item.label !== "Open")]
-    : null);
-  const breadcrumb = $("#breadcrumb");
-  breadcrumb.replaceChildren();
-
-  const rootLink = document.createElement("a");
-  rootLink.className = "breadcrumb-item";
-  rootLink.href = "#";
-  rootLink.textContent = "Zetesis";
-  rootLink.addEventListener("click", (event) => {
-    event.preventDefault();
-    selectAllNotes();
-  });
-
-  const separator = document.createElement("span");
-  separator.className = "breadcrumb-separator";
-  separator.textContent = "/";
-
-  if (selectedTopic) {
-    const exploreLink = document.createElement("a");
-    exploreLink.className = "breadcrumb-item";
-    exploreLink.href = "#";
-    exploreLink.textContent = "Explore";
-    exploreLink.addEventListener("click", (e) => {
-      e.preventDefault();
-      showAllRoadmapTopics();
-    });
-    const current = document.createElement("span");
-    current.className = "breadcrumb-current";
-    current.textContent = selectedTopic;
-    breadcrumb.append(rootLink, separator, exploreLink, separator.cloneNode(true), current);
-  } else {
-    const current = document.createElement("span");
-    current.className = "breadcrumb-current";
-    current.textContent = "Explore";
-    breadcrumb.append(rootLink, separator, current);
-  }
-}
-
-function openRoadmapTopic(topicName) {
-  state.roadmapTopic = topicName;
-  state.roadmapTopicFromIndex = true;
-  const params = new URLSearchParams({ view: "roadmap", topic: topicName });
-  history.pushState(null, "", `/?${params.toString()}`);
-  updateRoadmapHeading();
-  renderRoadmap();
-  focusListBox({ scroll: false });
-}
-
-function showAllRoadmapTopics() {
-  state.roadmapTopic = "";
-  state.roadmapTopicFromIndex = false;
-  history.pushState(null, "", "/?view=roadmap");
-  updateRoadmapHeading();
-  renderRoadmap();
-  focusListBox({ scroll: false });
-}
-
-async function loadRoadmap({ force = false } = {}) {
-  if (state.roadmap && !force) return state.roadmap;
-
-  const response = await fetch("/api/roadmap", { cache: "no-store" });
-  if (!response.ok) throw new Error("Could not load Explore.");
-  const payload = await response.json();
-
-  state.roadmap = { areas: Array.isArray(payload.areas) ? payload.areas : [] };
-  updateRoadmapCounts();
-  return state.roadmap;
-}
-
-function roadmapMessage(message) {
-  const box = document.createElement("div");
-  box.className = "roadmap-empty";
-  box.textContent = message;
-  return box;
-}
-
-function roadmapErrorState(message) {
-  const box = roadmapMessage(message);
-  const retry = document.createElement("button");
-  retry.type = "button";
-  retry.className = "roadmap-retry";
-  retry.textContent = "Try again";
-  retry.addEventListener("click", () => {
-    state.roadmap = null;
-    switchToRoadmap({ topic: state.roadmapTopic });
-  });
-  box.append(retry);
-  return box;
-}
-
-async function switchToRoadmap({ topic = "", syncUrl = true } = {}) {
-  if (!confirmDiscardEditor(() => switchToRoadmap({ topic, syncUrl }))) return;
-  clearReader();
-  state.view = "roadmap";
-  navSearch.classList.remove("active");
-  navSearch.removeAttribute("aria-current");
-  setHomePresentation(false);
-  state.roadmapTopic = topic || "";
-  searchBar.hidden = true;
-  workspaceGrid.hidden = true;
-  roadmapView.hidden = false;
-  showMapView(false);
-  navRoadmap.classList.add("active");
-  for (const row of folderTree.querySelectorAll(".tree-row.selected")) {
-    row.classList.remove("selected");
-  }
-  if (syncUrl) {
-    const params = new URLSearchParams({ view: "roadmap" });
-    if (state.roadmapTopic) params.set("topic", state.roadmapTopic);
-    history.replaceState(null, "", `/?${params.toString()}`);
-  }
-  updateRoadmapHeading();
-
-  // As in Ergon, the cursor starts in the add box, with the page at its top.
-  if (state.roadmap) {
-    renderRoadmap();
-    focusListBox({ scroll: false });
-    return;
-  }
-
-  roadmapTopics.replaceChildren(roadmapMessage("Loading…"));
-  try {
-    await loadRoadmap();
-    renderRoadmap();
-    focusListBox({ scroll: false });
-  } catch (error) {
-    roadmapTopics.replaceChildren(roadmapErrorState(error.message));
-    showToast(error.message);
-  }
-}
-
-
-// ── Roadmap ─────────────────────────────────────────────────────────────────
+// ── Exploration Roadmap ─────────────────────────────────────────────────────
 // A map of boxes joined by arrows, like a mind map (map.js). It fills the main
 // area under the page's title; ⌘F there finds boxes, dimming the others.
 
@@ -1276,11 +1021,9 @@ function switchToMap({ syncUrl = true } = {}) {
   $("#clear-search").hidden = true;
   navSearch.classList.remove("active");
   navSearch.removeAttribute("aria-current");
-  navRoadmap.classList.remove("active");
   setHomePresentation(false);
   searchBar.hidden = true;
   workspaceGrid.hidden = true;
-  roadmapView.hidden = true;
   for (const row of folderTree.querySelectorAll(".tree-row.selected")) {
     row.classList.remove("selected");
   }
@@ -1301,7 +1044,7 @@ function showMapView(shown) {
 }
 
 function updateMapHeading() {
-  $("#page-title").textContent = "Roadmap";
+  $("#page-title").textContent = "Exploration Roadmap";
   setPageMenu(null);
   const rootLink = document.createElement("a");
   rootLink.className = "breadcrumb-item";
@@ -1316,7 +1059,7 @@ function updateMapHeading() {
   separator.textContent = "/";
   const current = document.createElement("span");
   current.className = "breadcrumb-current";
-  current.textContent = "Roadmap";
+  current.textContent = "Exploration Roadmap";
   $("#breadcrumb").replaceChildren(rootLink, separator, current);
 }
 
@@ -1363,699 +1106,15 @@ async function openFollowingNote() {
   selectDocument(note);
 }
 
-// The address with a note open, keeping what's under it (a folder, or Explore),
-// so closing the note goes back there.
+// The address with a note open, keeping what's under it (a folder, say), so
+// closing the note goes back there.
 function noteUrl(path) {
   const params = new URLSearchParams(location.search);
   params.set("note", path);
   return `/?${params}`;
 }
 
-// ── Plain lists (Explore), worked like Ergon's task lists ───────────────────
-// Each line is a row; the add box at the bottom wraps like the line it will
-// become; Explore items are edited in place with their links kept as links.
-
-// [[address][words]] (address may be a Zetesis note, file:...), or a bare web address.
-const TITLE_LINK = /\[\[((?:https?|file):[^\]]+)\](?:\[([^\]]*)\])?\]|https?:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?'"]/g;
-const WEB_ADDRESS = /^https?:\/\/[^\s\]]+$/;
-// Text typed in add boxes, kept while the list is redrawn: list name → text.
-const drafts = new Map();
-let rowDrag = null;
-
-// A title as it reads, without its link markup.
-function plainTitle(text) {
-  return text.replace(TITLE_LINK, (match, target, words) => words || target || match);
-}
-
-function showLinks(element, text) {
-  const parts = [];
-  let end = 0;
-  for (const match of text.matchAll(TITLE_LINK)) {
-    const target = match[1] ?? match[0];
-    const note = target.startsWith("file:") ? resolveRelativeTarget(target, "roadmap.org") : "";
-    const link = document.createElement("a");
-    link.href = note ? `/?note=${encodeURIComponent(note)}` : target;
-    link.dataset.target = target;
-    link.textContent = match[2] || match[1] || match[0];
-    if (!note) {
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-    }
-    link.draggable = false;
-    parts.push(text.slice(end, match.index), link);
-    end = match.index + match[0].length;
-  }
-  element.replaceChildren(...parts, text.slice(end));
-}
-
-// A title as stored: links written [[address][words]], or the bare address when that is all they show.
-function titleMarkup(element) {
-  return typedMarkup(element).replace(/\s+/g, " ").trim();
-}
-
-// The same, with the spaces left as typed (for a draft still being written).
-function typedMarkup(element) {
-  const walk = (node) => {
-    if (node.nodeType === Node.TEXT_NODE) return node.data;
-    if (node.nodeName === "BR") return " ";
-    const inner = [...node.childNodes].map(walk).join("");
-    const target = node.nodeName === "A" && (node.dataset.target || node.getAttribute("href"));
-    const [, before, label, after] = inner.match(/^(\s*)([\s\S]*?)(\s*)$/);
-    if (!target || !label) return inner;
-    return before + (label === target ? target : `[[${target}][${label}]]`) + after;
-  };
-  return [...element.childNodes].map(walk).join("");
-}
-
-// Add boxes wrap like the lines they become, but a line is still one line of text.
-function submitOnEnter(event) {
-  if (event.key !== "Enter" || event.isComposing) return;
-  event.preventDefault();
-  event.target.closest("form").requestSubmit();
-}
-
-// Pastes come in as one line. A web address pasted over selected words links
-// them (where links are allowed).
-function pasteOneLine(event, { links = true } = {}) {
-  event.preventDefault();
-  const text = event.clipboardData.getData("text/plain");
-  if (links && WEB_ADDRESS.test(text.trim()) && getSelection().toString().trim()) {
-    document.execCommand("createLink", false, text.trim());
-    return;
-  }
-  document.execCommand("insertText", false, text.replace(/\s+/g, " "));
-}
-
-// Set an add box's text, showing its links as links. Like setting a text
-// box's value, this leaves nothing to undo.
-function setBoxText(box, text) {
-  if (box.dataset.links) showLinks(box, text);
-  else box.textContent = text;
-  box.classList.toggle("is-empty", !box.textContent);
-  if (editHistory.host === box) editHistory.host = null;
-}
-
-// Where links are allowed, the box is edited like an item (links shown as
-// links, not markup); otherwise it takes plain text.
-function addLineRow(placeholder, onAdd, { draft, links = false, maxLength = 100 } = {}) {
-  const form = document.createElement("form");
-  form.className = "add-row add-line";
-  form.dataset.draft = draft;
-  form.innerHTML = '<span class="add-mark" aria-hidden="true">+</span><div class="add-box" role="textbox"></div>';
-  const box = form.querySelector(".add-box");
-  box.contentEditable = links ? "true" : "plaintext-only";
-  box.spellcheck = false;
-  box.dataset.placeholder = placeholder;
-  box.setAttribute("aria-label", placeholder);
-  box.dataset.links = links ? "1" : "";
-  setBoxText(box, drafts.get(draft) ?? "");
-  box.addEventListener("input", () => {
-    box.classList.toggle("is-empty", !box.textContent);
-    if (box.textContent) drafts.set(draft, typedMarkup(box));
-    else drafts.delete(draft);
-  });
-  box.addEventListener("keydown", submitOnEnter);
-  box.addEventListener("paste", (event) => pasteOneLine(event, { links }));
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const typed = typedMarkup(box);
-    const value = titleMarkup(box);
-    if (!value) return;
-    if (value.length > maxLength) {
-      showToast(`That's longer than ${maxLength} characters.`);
-      return;
-    }
-    // Cleared first: adding redraws the list, and the new box starts from the draft.
-    setBoxText(box, "");
-    drafts.delete(draft);
-    if (onAdd(value) === false) {
-      setBoxText(box, typed);
-      drafts.set(draft, typed);
-      focusEnd(box);
-    }
-  });
-  return form;
-}
-
-// Rows in one list can be dragged up or down; `onMove(from, to, after)` gets
-// their data-index values.
-function makeReorderable(row, list, onMove) {
-  row.draggable = true;
-  row.addEventListener("dragstart", (event) => {
-    rowDrag = { row, list };
-    row.classList.add("dragging");
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", row.querySelector(".title")?.textContent || "");
-  });
-  row.addEventListener("dragend", () => {
-    row.classList.remove("dragging");
-    for (const marked of list.querySelectorAll(".drop-before, .drop-after")) marked.classList.remove("drop-before", "drop-after");
-    rowDrag = null;
-  });
-  row.addEventListener("dragover", (event) => {
-    if (!rowDrag || rowDrag.list !== list || rowDrag.row === row) return;
-    event.preventDefault();
-    const rect = row.getBoundingClientRect();
-    const after = event.clientY > rect.top + rect.height / 2;
-    row.classList.toggle("drop-before", !after);
-    row.classList.toggle("drop-after", after);
-  });
-  row.addEventListener("dragleave", () => row.classList.remove("drop-before", "drop-after"));
-  row.addEventListener("drop", (event) => {
-    if (!rowDrag || rowDrag.list !== list) return;
-    event.preventDefault();
-    const after = row.classList.contains("drop-after");
-    row.classList.remove("drop-before", "drop-after");
-    onMove(Number(rowDrag.row.dataset.index), Number(row.dataset.index), after);
-  });
-}
-
-function moveInList(list, from, to, after) {
-  const [moved] = list.splice(from, 1);
-  const target = to > from ? to - 1 : to;
-  list.splice(after ? target + 1 : target, 0, moved);
-}
-
-// Redraw a list, keeping the focus in the add box it was in (an area's
-// sections each have their own).
-function redrawList(container, content) {
-  const box = container.contains(document.activeElement) && document.activeElement.closest(".add-line .add-box");
-  const line = box && box.closest(".add-line");
-  container.replaceChildren(content);
-  if (box) {
-    const place = line.dataset.place;
-    const next = (place && container.querySelector(`.add-line[data-place="${place}"] .add-box`)) || container.querySelector(".add-line .add-box");
-    // Adding to a list keeps its box in view; a list just opened starts at its top.
-    focusEnd(next, { scroll: next?.closest(".add-line").dataset.draft === line.dataset.draft });
-  }
-  showNav();
-}
-
-// The cursor at the end of an add box. With `scroll`, its whole line comes
-// into view (the browser would show only the caret); without, the page stays put.
-function focusEnd(box, { scroll = true } = {}) {
-  if (!box) return;
-  box.focus({ preventScroll: true });
-  getSelection().selectAllChildren(box);
-  getSelection().collapseToEnd();
-  if (scroll) box.closest(".add-line").scrollIntoView({ block: "nearest" });
-}
-
-// Keys in add boxes: Escape clears the box, or, when it's empty, goes up a
-// level; ↑ or ⌃N/⌃P from an empty box moves into the list.
-function addBoxKeys(event) {
-  const box = event.target.closest(".add-line .add-box");
-  if (!box) return;
-  const step = stepKey(event);
-  if (event.key === "Escape" && !event.isComposing) {
-    event.stopPropagation();
-    if (box.textContent) {
-      setBoxText(box, "");
-      box.dispatchEvent(new Event("input"));
-    } else {
-      box.blur();
-      goUp();
-    }
-  } else if ((event.key === "ArrowUp" || step) && !box.textContent) {
-    event.preventDefault();
-    moveNav(step || -1);
-  }
-}
-
-roadmapTopics.addEventListener("keydown", addBoxKeys);
-roadmapTopics.addEventListener("focusin", (event) => {
-  if (event.target.closest(".add-line .add-box")) clearNav();
-});
-
-// ── Explore: areas, each a plain list of items ──────────────────────────────
-
-let exploreWrites = Promise.resolve();
-
-function exploreAreas() {
-  return state.roadmap?.areas || [];
-}
-
-function currentAreaIndex() {
-  return exploreAreas().findIndex((area) => area.name === state.roadmapTopic);
-}
-
-// An area, or a section in one (which can hold sections of its own), is a
-// list, found by its place: [area index, section index, section index, …].
-const EXPLORE_MAX_DEPTH = 5;
-
-function exploreNode(areas, place) {
-  let list = areas[place[0]];
-  for (const index of place.slice(1)) list = list?.sections[index];
-  return list;
-}
-
-const placeOf = (element) => element.dataset.place.split(".").map(Number);
-const samePlace = (a, b) => a.join(".") === b.join(".");
-// Whether `place` is `outer` or inside it.
-const within = (place, outer) => outer.every((index, depth) => place[depth] === index);
-
-// The names on the way to a list: ["Machine Learning", "Transformers"].
-function exploreTrail(place) {
-  return place.map((_, depth) => exploreNode(exploreAreas(), place.slice(0, depth + 1)).name);
-}
-
-// A list and every section in it, depth first, with their places.
-function exploreLists(list, place) {
-  return [{ list, place }, ...list.sections.flatMap((section, index) => exploreLists(section, [...place, index]))];
-}
-
-function openCount(list) {
-  return list.items.filter((item) => !item.done).length + list.sections.reduce((count, section) => count + openCount(section), 0);
-}
-
-// Levels of sections in a section, its own included.
-function sectionHeight(section) {
-  return 1 + Math.max(0, ...section.sections.map(sectionHeight));
-}
-
-// Apply a change locally and save the whole list. Saves run one at a time,
-// each with the areas as they were when it was made. `undo` names the change
-// in a toast that offers to put things back.
-function changeExplore(change, { undo = "" } = {}) {
-  const previous = structuredClone(exploreAreas());
-  const areas = structuredClone(previous);
-  if (change(areas) === false) return;
-  state.roadmap = { areas };
-  renderRoadmap();
-  exploreWrites = exploreWrites
-    .then(async () => {
-      const response = await fetch("/api/roadmap", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ areas }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || "Could not save Explore.");
-    })
-    .catch(async (error) => {
-      showToast(error.message);
-      state.roadmap = null;
-      await loadRoadmap().catch(() => {});
-      if (state.view === "roadmap") renderRoadmap();
-    });
-  if (undo) {
-    showToast(undo, { action: "Undo", onAction: () => changeExplore((current) => current.splice(0, current.length, ...previous)) });
-  }
-}
-
-function areaNameTaken(name, exceptIndex = -1) {
-  return exploreAreas().some((area, index) => index !== exceptIndex && area.name.toLowerCase() === name.toLowerCase());
-}
-
-function renameArea(index, name) {
-  const area = exploreAreas()[index];
-  if (!area || !name || name === area.name) return;
-  if (areaNameTaken(name, index)) {
-    showToast(`There's already an area called “${name}”.`);
-    return;
-  }
-  if (state.roadmapTopic === area.name) {
-    state.roadmapTopic = name;
-    history.replaceState(null, "", `/?${new URLSearchParams({ view: "roadmap", topic: name })}`);
-  }
-  changeExplore((areas) => {
-    areas[index].name = name;
-  });
-}
-
-function deleteArea(index) {
-  const area = exploreAreas()[index];
-  if (!area) return;
-  if (state.roadmapTopic === area.name) {
-    state.roadmapTopic = "";
-    history.replaceState(null, "", "/?view=roadmap");
-  }
-  changeExplore((areas) => {
-    areas.splice(index, 1);
-  }, { undo: `Deleted “${area.name}”` });
-}
-
-function moveArea(index, step) {
-  if (!exploreAreas()[index + step]) return false;
-  changeExplore((areas) => moveInList(areas, index, index + step, step > 0));
-}
-
-function deleteExploreItem(place, itemIndex) {
-  changeExplore((areas) => {
-    exploreNode(areas, place).items.splice(itemIndex, 1);
-  }, { undo: "Item deleted" });
-}
-
-function toggleExploreItem(place, itemIndex) {
-  changeExplore((areas) => {
-    const item = exploreNode(areas, place).items[itemIndex];
-    item.done = !item.done;
-  });
-}
-
-// Up or down past the next unfinished item in its list.
-function moveExploreItem(place, itemIndex, step) {
-  const items = exploreNode(exploreAreas(), place).items;
-  const open = items.flatMap((item, index) => (item.done ? [] : [index]));
-  const target = open[open.indexOf(itemIndex) + step];
-  if (target === undefined) return false;
-  changeExplore((areas) => moveInList(exploreNode(areas, place).items, itemIndex, target, step > 0));
-  return `item:${place.join(".")}:${target}`;
-}
-
-function moveItemTo(place, itemIndex, to) {
-  changeExplore((areas) => {
-    const [moved] = exploreNode(areas, place).items.splice(itemIndex, 1);
-    exploreNode(areas, to).items.push(moved);
-  });
-}
-
-// An item, or with "# Name", a section.
-function addToExplore(place, text) {
-  const heading = text.match(/^#\s+(.+)$/);
-  if (heading) return createSection(place, heading[1].trim());
-  changeExplore((areas) => {
-    exploreNode(areas, place).items.push({ title: text, done: false });
-  });
-}
-
-// ── Sections ────────────────────────────────────────────────────────────────
-
-// Why `name` can't name a section in `parent` (beside `except`), or "".
-// Explore is kept as an Org outline, where a heading named like an item would read back as one.
-function sectionNameProblem(parent, name, except = null) {
-  const status = name.match(/^(NEXT|TODO|IDEA|DONE|READING|IN_PROGRESS)\s/);
-  if (status) return `A section's name can't start with “${status[1]}”.`;
-  if (/\s:[A-Za-z0-9_:]+:$/.test(name)) return "A section's name can't end in a :tag:.";
-  const taken = parent.sections.some((section) => section !== except && section.name.toLowerCase() === name.toLowerCase());
-  return taken ? `There's already a section called “${name}” there.` : "";
-}
-
-// Open or closed, remembered by the names on the way to the section.
-function sectionOpen(place) {
-  try {
-    return localStorage.getItem(`zetesis.explore.closed.${exploreTrail(place).join("/")}`) !== "1";
-  } catch {
-    return true;
-  }
-}
-
-function setSectionOpen(place, open, trail = exploreTrail(place)) {
-  try {
-    const key = `zetesis.explore.closed.${trail.join("/")}`;
-    if (open) localStorage.removeItem(key);
-    else localStorage.setItem(key, "1");
-  } catch { /* Remembering it is optional. */ }
-}
-
-function toggleSection(place) {
-  setSectionOpen(place, !sectionOpen(place));
-  renderRoadmap();
-}
-
-// A new section at the end of the list at `place`, holding the item `moving`
-// ({ place, index }) if given.
-function createSection(place, name, moving = null) {
-  const problem = place.length > EXPLORE_MAX_DEPTH
-    ? `Sections go ${EXPLORE_MAX_DEPTH} deep at most.`
-    : sectionNameProblem(exploreNode(exploreAreas(), place), name);
-  if (problem) {
-    showToast(problem);
-    return false;
-  }
-  setSectionOpen(null, true, [...exploreTrail(place), name]);
-  changeExplore((areas) => {
-    const section = { name, items: [], sections: [] };
-    if (moving) section.items.push(...exploreNode(areas, moving.place).items.splice(moving.index, 1));
-    exploreNode(areas, place).sections.push(section);
-  });
-}
-
-function renameSection(place, name) {
-  const section = exploreNode(exploreAreas(), place);
-  const problem = name === section.name ? "" : sectionNameProblem(exploreNode(exploreAreas(), place.slice(0, -1)), name, section);
-  if (problem) showToast(problem);
-  if (problem || name === section.name) {
-    renderRoadmap();
-    return;
-  }
-  setSectionOpen(null, sectionOpen(place), [...exploreTrail(place.slice(0, -1)), name]);
-  changeExplore((areas) => {
-    exploreNode(areas, place).name = name;
-  });
-}
-
-function deleteSection(place) {
-  const { name } = exploreNode(exploreAreas(), place);
-  changeExplore((areas) => {
-    exploreNode(areas, place.slice(0, -1)).sections.splice(place.at(-1), 1);
-  }, { undo: `Deleted “${name}”` });
-}
-
-// Up or down past the section beside it.
-function moveSection(place, step) {
-  const index = place.at(-1);
-  if (!exploreNode(exploreAreas(), place.slice(0, -1)).sections[index + step]) return false;
-  changeExplore((areas) => moveInList(exploreNode(areas, place.slice(0, -1)).sections, index, index + step, step > 0));
-  return `section:${[...place.slice(0, -1), index + step].join(".")}`;
-}
-
-// Into the list at `to`: at the end of its sections, or beside its section `beside`.
-function moveSectionTo(place, to, { beside = null, after = false } = {}) {
-  const section = exploreNode(exploreAreas(), place);
-  let problem = samePlace(to, place.slice(0, -1)) ? "" : sectionNameProblem(exploreNode(exploreAreas(), to), section.name);
-  if (to.length + sectionHeight(section) > EXPLORE_MAX_DEPTH + 1) problem = `Sections go ${EXPLORE_MAX_DEPTH} deep at most.`;
-  if (problem) {
-    showToast(problem);
-    return;
-  }
-  changeExplore((areas) => {
-    const into = exploreNode(areas, to);
-    const anchor = beside && exploreNode(areas, beside);
-    const [moved] = exploreNode(areas, place.slice(0, -1)).sections.splice(place.at(-1), 1);
-    if (anchor) into.sections.splice(into.sections.indexOf(anchor) + (after ? 1 : 0), 0, moved);
-    else into.sections.push(moved);
-  });
-}
-
-// Name a new section where it will go: after the sections in the list at `place`.
-function startNewSection(place, { moving = null } = {}) {
-  if (place.length > EXPLORE_MAX_DEPTH) {
-    showToast(`Sections go ${EXPLORE_MAX_DEPTH} deep at most.`);
-    return;
-  }
-  if (place.length > 1 && !sectionOpen(place)) {
-    setSectionOpen(place, true);
-    renderRoadmap();
-  }
-  const box = roadmapTopics.querySelector(`.add-line[data-place="${place.join(".")}"]`);
-  if (!box) return;
-  const sections = box.parentElement.querySelectorAll(":scope > .explore-section");
-  const draft = document.createElement("div");
-  draft.className = "explore-section";
-  draft.innerHTML = `<ul class="rows"><li class="row section-row editing"><span class="caret">${chevronSvg}</span><span class="title"></span></li></ul>`;
-  (sections[sections.length - 1] || box).after(draft);
-  editInline(draft.querySelector(".title"), "", (name) => {
-    if (!name || createSection(place, name, moving) === false) renderRoadmap();
-  });
-}
-
-function startSectionRename(place) {
-  const row = roadmapTopics.querySelector(`.section-row[data-place="${place.join(".")}"]`);
-  if (!row) return;
-  row.draggable = false;
-  row.classList.add("editing");
-  editInline(row.querySelector(".title"), exploreNode(exploreAreas(), place).name, (name) => {
-    if (name) renameSection(place, name);
-    else renderRoadmap();
-  });
-}
-
-function areaMenu(index) {
-  const area = exploreAreas()[index];
-  return [
-    { label: "Open", onPick: () => openRoadmapTopic(area.name) },
-    { label: "Rename", onPick: () => startAreaRename(index) },
-    "-",
-    { label: "Delete", danger: true, onPick: () => deleteArea(index) },
-  ];
-}
-
-function startAreaRename(index) {
-  const name = exploreAreas()[index]?.name;
-  const target = state.roadmapTopic
-    ? $("#page-title")
-    : roadmapTopics.querySelector(`.area-row[data-index="${index}"] .title`);
-  if (!target) return;
-  const row = target.closest(".row");
-  if (row) {
-    row.draggable = false;
-    row.classList.add("editing");
-  }
-  editInline(target, name, (value) => (value ? renameArea(index, value) : renderRoadmap()));
-}
-
-// Where an item or section can go: its area and the sections in it, then the other areas.
-function exploreMoveTargets(place) {
-  const areas = exploreAreas();
-  return [
-    ...exploreLists(areas[place[0]], [place[0]]),
-    ...areas.flatMap((area, index) => (index === place[0] ? [] : [{ list: area, place: [index] }])),
-  ];
-}
-
-function moveTargetEntry({ list, place }, onPick) {
-  const parent = place.length > 1 ? exploreNode(exploreAreas(), place.slice(0, -1)).name : "";
-  return { label: list.name, detail: parent ? `in ${parent}` : "area", onPick };
-}
-
-function itemMenu(place, itemIndex, row) {
-  const item = exploreNode(exploreAreas(), place).items[itemIndex];
-  const targets = exploreMoveTargets(place).filter((target) => !samePlace(target.place, place));
-  return [
-    { label: "Edit", onPick: () => beginItemEdit(row) },
-    { label: item.done ? "Mark not done" : "Mark done", onPick: () => toggleExploreItem(place, itemIndex) },
-    "-",
-    { heading: "Move to" },
-    ...targets.map((target) => moveTargetEntry(target, () => moveItemTo(place, itemIndex, target.place))),
-    {
-      label: "New section…",
-      disabled: place.length > EXPLORE_MAX_DEPTH,
-      onPick: () => startNewSection(place, { moving: { place, index: itemIndex } }),
-    },
-    "-",
-    { label: "Delete", danger: true, onPick: () => deleteExploreItem(place, itemIndex) },
-  ];
-}
-
-function sectionMenu(place) {
-  const targets = exploreMoveTargets(place)
-    .filter((target) => !within(target.place, place) && !samePlace(target.place, place.slice(0, -1)));
-  return [
-    { label: sectionOpen(place) ? "Collapse" : "Expand", onPick: () => toggleSection(place) },
-    { label: "Rename", onPick: () => startSectionRename(place) },
-    { label: "New section inside", disabled: place.length > EXPLORE_MAX_DEPTH, onPick: () => startNewSection(place) },
-    ...(targets.length ? ["-", { heading: "Move to" }] : []),
-    ...targets.map((target) => moveTargetEntry(target, () => moveSectionTo(place, target.place))),
-    "-",
-    { label: "Delete", danger: true, onPick: () => deleteSection(place) },
-  ];
-}
-
-// ── Editing an item in place (as in Ergon) ──────────────────────────────────
-
-const itemOf = (row) => exploreNode(exploreAreas(), placeOf(row))?.items[Number(row.dataset.index)];
-
-function beginItemEdit(row, point) {
-  const title = row.querySelector(".title");
-  row.classList.add("editing");
-  row.draggable = false;
-  setNav(navRows().indexOf(row), rowKey(row));
-  // Rich editing keeps links as links; beforeinput below limits it to text and links.
-  title.contentEditable = "true";
-  editHistory.host = null;
-  title.focus();
-  const range = point && document.caretRangeFromPoint?.(point.x, point.y);
-  const selection = getSelection();
-  if (range && title.contains(range.startContainer)) {
-    selection.removeAllRanges();
-    selection.addRange(range);
-  } else {
-    selection.selectAllChildren(title);
-    selection.collapseToEnd();
-  }
-}
-
-function endItemEdit(row, save) {
-  if (!row.classList.contains("editing")) return;
-  const title = row.querySelector(".title");
-  const item = itemOf(row);
-  row.classList.remove("editing");
-  row.draggable = !row.classList.contains("is-done");
-  title.removeAttribute("contenteditable");
-  getSelection().removeAllRanges();
-  if (!item) return;
-  const text = titleMarkup(title);
-  const place = placeOf(row);
-  const itemIndex = Number(row.dataset.index);
-  if (!save || text === item.title) showLinks(title, item.title);
-  else if (text) changeExplore((areas) => { exploreNode(areas, place).items[itemIndex].title = text; });
-  else deleteExploreItem(place, itemIndex);
-}
-
-roadmapTopics.addEventListener("keydown", (event) => {
-  const row = event.target.closest(".row.editing[data-kind='item']");
-  const step = stepKey(event);
-  if (!row || event.isComposing || !(event.key === "Enter" || event.key === "Escape" || step)) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const unchanged = titleMarkup(row.querySelector(".title")) === itemOf(row)?.title;
-  const place = placeOf(row);
-  const itemIndex = Number(row.dataset.index);
-  endItemEdit(row, event.key !== "Escape");
-  if (step) moveNav(step);
-  // Enter saves an edit; with nothing to save, it checks the item off.
-  else if (event.key === "Enter" && unchanged) toggleExploreItem(place, itemIndex);
-});
-
-roadmapTopics.addEventListener("focusout", (event) => {
-  const row = event.target.closest(".row.editing[data-kind='item']");
-  // Switching to another app keeps the edit open, so typing carries on when you come back.
-  if (row && document.hasFocus()) endItemEdit(row, true);
-});
-
-// Clicking around the text of the item being edited keeps the caret in it.
-roadmapTopics.addEventListener("mousedown", (event) => {
-  if (event.target.closest(".row.editing[data-kind='item']") && !event.target.closest(".title, button")) event.preventDefault();
-});
-
-roadmapTopics.addEventListener("paste", (event) => {
-  if (event.target.closest(".row.editing[data-kind='item']")) pasteOneLine(event);
-});
-
-// The browser types at the end of a link outside it. That suits a caret placed after a link,
-// but not retyping a link's words, so text typed over part of a link is put inside it by hand.
-let typingIntoLink = null;
-
-function linkAround(node) {
-  return (node?.nodeType === Node.TEXT_NODE ? node.parentElement : node)?.closest?.(".title a, .add-box a") ?? null;
-}
-
-roadmapTopics.addEventListener("beforeinput", (event) => {
-  if (!event.target.closest?.(".row.editing[data-kind='item'], .add-line .add-box")) return;
-  if (/^(format|insertFromDrop|insertParagraph|insertLineBreak)/.test(event.inputType)) {
-    event.preventDefault();
-    return;
-  }
-  const selection = getSelection();
-  const range = selection.rangeCount ? selection.getRangeAt(0) : null;
-  const link = range && linkAround(range.startContainer);
-  const insideLink = link && link === linkAround(range.endContainer);
-  const atLinkEnd = range?.collapsed && link && link === typingIntoLink
-    && range.startContainer === link.lastChild && range.startOffset === link.lastChild.length;
-  if (event.inputType !== "insertText" || !insideLink || (range.collapsed && !atLinkEnd)) {
-    typingIntoLink = null;
-    return;
-  }
-  event.preventDefault();
-  range.deleteContents();
-  const node = link.lastChild?.nodeType === Node.TEXT_NODE && range.startContainer === link.lastChild
-    ? link.lastChild : range.startContainer;
-  if (node.nodeType === Node.TEXT_NODE) {
-    node.insertData(range.startOffset, event.data);
-    selection.collapse(node, range.startOffset + event.data.length);
-  } else {
-    const typed = document.createTextNode(event.data);
-    range.insertNode(typed);
-    selection.collapse(typed, typed.length);
-  }
-  typingIntoLink = link;
-});
-
-roadmapTopics.addEventListener("keydown", (event) => {
-  // Moving the caret, or anything but plain typing, ends a retyping of a link.
-  if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) typingIntoLink = null;
-}, true);
+// ── Undo ────────────────────────────────────────────────────────────────────
 
 // The browser keeps one undo history for every text box on the page, so ⌘Z
 // in a box with nothing left to undo (or with no box focused) would undo
@@ -2064,385 +1123,6 @@ roadmapTopics.addEventListener("keydown", (event) => {
 document.addEventListener("beforeinput", (event) => {
   if (event.inputType.startsWith("history") && event.target !== document.activeElement) event.preventDefault();
 }, true);
-
-// Undo while editing an item, or in an add box, is its own. The browser keeps
-// one history for every text box on the page, so its undo could leave the box
-// and undo an earlier edit somewhere else.
-const editHistory = { host: null, past: [], future: [], at: 0 };
-const hasOwnUndo = (host) => host?.matches?.(".row.editing[data-kind='item'] .title, .add-line .add-box");
-
-function caretOffset(root) {
-  const selection = getSelection();
-  if (!selection.rangeCount) return 0;
-  const range = document.createRange();
-  range.selectNodeContents(root);
-  range.setEnd(selection.getRangeAt(0).endContainer, selection.getRangeAt(0).endOffset);
-  return range.toString().length;
-}
-
-function placeCaret(root, offset) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (offset <= node.length) {
-      getSelection().collapse(node, offset);
-      return;
-    }
-    offset -= node.length;
-  }
-  getSelection().selectAllChildren(root);
-  getSelection().collapseToEnd();
-}
-
-const editState = (host) => ({ html: host.innerHTML, caret: caretOffset(host) });
-
-// Typing within a moment of the last change undoes together, as a word or phrase.
-function rememberEdit(host) {
-  if (host !== editHistory.host) Object.assign(editHistory, { host, past: [], future: [], at: 0 });
-  if (Date.now() - editHistory.at > 700) editHistory.past.push(editState(host));
-  editHistory.future = [];
-  editHistory.at = Date.now();
-}
-
-function stepEdit(host, undo) {
-  const [from, to] = undo ? [editHistory.past, editHistory.future] : [editHistory.future, editHistory.past];
-  if (host !== editHistory.host || !from.length) return;
-  to.push(editState(host));
-  const previous = from.pop();
-  host.innerHTML = previous.html;
-  placeCaret(host, previous.caret);
-  editHistory.at = 0;
-  typingIntoLink = null;
-}
-
-document.addEventListener("keydown", (event) => {
-  const host = document.activeElement;
-  if (!hasOwnUndo(host) || !event.metaKey || event.altKey || event.ctrlKey || event.key.toLowerCase() !== "z") return;
-  event.preventDefault();
-  stepEdit(host, !event.shiftKey);
-}, true);
-
-document.addEventListener("beforeinput", (event) => {
-  const host = document.activeElement;
-  if (!hasOwnUndo(host)) return;
-  // The Edit menu's Undo and Redo would reach the shared history, so they do nothing here.
-  if (event.inputType.startsWith("history")) event.preventDefault();
-  else if (event.target === host) rememberEdit(host);
-}, true);
-
-document.addEventListener("paste", () => {
-  const host = document.activeElement;
-  if (!hasOwnUndo(host)) return;
-  rememberEdit(host);
-  editHistory.at = 0;
-}, true);
-
-// ── Drawing Explore ─────────────────────────────────────────────────────────
-
-function renderExploreAreas() {
-  const section = document.createElement("section");
-  section.className = "plain-list";
-  const list = document.createElement("ul");
-  list.className = "rows";
-  exploreAreas().forEach((area, index) => {
-    const row = document.createElement("li");
-    row.className = "row area-row";
-    row.dataset.index = String(index);
-    row.dataset.key = area.name;
-    const title = document.createElement("span");
-    title.className = "title";
-    title.textContent = area.name;
-    const meta = document.createElement("span");
-    meta.className = "meta";
-    const open = openCount(area);
-    meta.textContent = open ? String(open) : "";
-    row.append(title, meta);
-    row.addEventListener("click", () => {
-      if (!row.querySelector("[contenteditable]")) openRoadmapTopic(area.name);
-    });
-    row.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      openMenu(event, areaMenu(index));
-    });
-    makeReorderable(row, list, (from, to, after) => changeExplore((areas) => moveInList(areas, from, to, after)));
-    rowActions.set(row, {
-      activate: () => openRoadmapTopic(area.name),
-      edit: () => startAreaRename(index),
-      remove: () => deleteArea(index),
-      move: (step) => moveArea(index, step),
-    });
-    list.append(row);
-  });
-  section.append(list, addLineRow("New area", (name) => {
-    if (areaNameTaken(name)) {
-      showToast(`There's already an area called “${name}”.`);
-      return false;
-    }
-    changeExplore((areas) => {
-      areas.push({ name, items: [], sections: [] });
-    });
-  }, { draft: "areas" }));
-  return section;
-}
-
-function renderExploreItemRow(place, itemIndex, item) {
-  const row = document.createElement("li");
-  row.className = `row${item.done ? " is-done" : ""}`;
-  row.dataset.index = String(itemIndex);
-  row.dataset.place = place.join(".");
-  row.dataset.key = `item:${row.dataset.place}:${itemIndex}`;
-  row.dataset.kind = "item";
-  row.innerHTML = `
-    <button class="check" type="button" role="checkbox" tabindex="-1">${CHECK_ICON}</button>
-    <span class="title"></span>
-    <span class="actions"><button class="action" type="button" tabindex="-1" title="Delete" aria-label="Delete">${TRASH_ICON}</button></span>`;
-  const check = row.querySelector(".check");
-  check.setAttribute("aria-checked", String(item.done));
-  check.setAttribute("aria-label", item.done ? "Mark not done" : "Mark done");
-  check.addEventListener("click", () => toggleExploreItem(place, itemIndex));
-  showLinks(row.querySelector(".title"), item.title);
-  row.querySelector(".action").addEventListener("click", (event) => {
-    // The next item slides under the mouse, and a double-click should not take it too.
-    if (event.detail <= 1) deleteExploreItem(place, itemIndex);
-  });
-  // Click anywhere on an item to edit it, with the caret where you clicked;
-  // links open instead.
-  row.addEventListener("click", (event) => {
-    if (row.classList.contains("editing") || event.target.closest("button")) return;
-    const link = event.target.closest("a[href]");
-    if (link) {
-      openExploreLink(event, link);
-      return;
-    }
-    beginItemEdit(row, { x: event.clientX, y: event.clientY });
-  });
-  row.addEventListener("contextmenu", (event) => {
-    if (row.classList.contains("editing")) return;
-    event.preventDefault();
-    openMenu(event, itemMenu(place, itemIndex, row));
-  });
-  rowActions.set(row, {
-    activate: () => toggleExploreItem(place, itemIndex),
-    edit: () => beginItemEdit(row),
-    remove: () => deleteExploreItem(place, itemIndex),
-    move: (step) => moveExploreItem(place, itemIndex, step),
-  });
-  if (!item.done) makeExploreDraggable(row, { kind: "item", place, index: itemIndex });
-  return row;
-}
-
-// Links in item titles: notes open in Zetesis, everything else in a new tab.
-function openExploreLink(event, link) {
-  const url = new URL(link.href, location.origin);
-  if (url.origin !== location.origin || !url.searchParams.has("note")) return;
-  event.preventDefault();
-  const doc = state.documents.find((candidate) => candidate.path === url.searchParams.get("note"));
-  if (doc) revealDocument(doc);
-  else showToast("That note isn't in Zetesis.");
-}
-
-function exploreDoneOpen(name) {
-  try {
-    return localStorage.getItem(`zetesis.explore.done.${name}`) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function setExploreDoneOpen(name, open) {
-  try {
-    localStorage.setItem(`zetesis.explore.done.${name}`, open ? "1" : "0");
-  } catch { /* Remembering it is optional. */ }
-}
-
-function renderExploreArea(areaIndex) {
-  const section = document.createElement("section");
-  section.className = "plain-list";
-  section.append(...renderExploreList([areaIndex]));
-  return section;
-}
-
-// The inside of an area or section: its open items and add box, the sections
-// in it, then what's done.
-function renderExploreList(place) {
-  const list = exploreNode(exploreAreas(), place);
-  const key = exploreTrail(place).join("/");
-  const open = document.createElement("ul");
-  open.className = "rows";
-  const done = document.createElement("ul");
-  done.className = "rows is-done-list";
-  list.items.forEach((item, itemIndex) => (item.done ? done : open).append(renderExploreItemRow(place, itemIndex, item)));
-  const box = addLineRow("Add item", (text) => addToExplore(place, text), { draft: `area:${key}`, links: true, maxLength: 2000 });
-  box.dataset.place = place.join(".");
-  // "# Name" makes a section, so the box shows it as a heading.
-  const field = box.querySelector(".add-box");
-  const showHeading = () => box.classList.toggle("is-heading", /^#\s/.test(field.textContent));
-  field.addEventListener("input", showHeading);
-  showHeading();
-  const parts = [open, box, ...list.sections.map((_, index) => renderExploreSection([...place, index]))];
-  if (done.children.length) {
-    const showDone = exploreDoneOpen(key);
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "done-toggle";
-    toggle.textContent = `${done.children.length} done`;
-    toggle.setAttribute("aria-expanded", String(showDone));
-    toggle.addEventListener("click", () => {
-      setExploreDoneOpen(key, !showDone);
-      renderRoadmap();
-    });
-    done.hidden = !showDone;
-    parts.push(toggle, done);
-  }
-  return parts;
-}
-
-// A section's heading (click to open or close it), then, when open, its list.
-function renderExploreSection(place) {
-  const section = exploreNode(exploreAreas(), place);
-  const open = sectionOpen(place);
-  const wrapper = document.createElement("div");
-  wrapper.className = "explore-section";
-  const head = document.createElement("ul");
-  head.className = "rows";
-  const row = document.createElement("li");
-  row.className = `row section-row${open ? " is-open" : ""}`;
-  row.dataset.kind = "section";
-  row.dataset.place = place.join(".");
-  row.dataset.key = `section:${row.dataset.place}`;
-  row.setAttribute("aria-expanded", String(open));
-  row.innerHTML = `<button class="caret" type="button" tabindex="-1">${chevronSvg}</button><span class="title"></span><span class="meta"></span>`;
-  row.querySelector(".caret").setAttribute("aria-label", open ? "Collapse" : "Expand");
-  row.querySelector(".title").textContent = section.name;
-  const count = openCount(section);
-  row.querySelector(".meta").textContent = count ? String(count) : "";
-  row.addEventListener("click", () => {
-    if (!row.classList.contains("editing")) toggleSection(place);
-  });
-  row.addEventListener("contextmenu", (event) => {
-    if (row.classList.contains("editing")) return;
-    event.preventDefault();
-    openMenu(event, sectionMenu(place));
-  });
-  rowActions.set(row, {
-    activate: () => toggleSection(place),
-    edit: () => startSectionRename(place),
-    remove: () => deleteSection(place),
-    move: (step) => moveSection(place, step),
-  });
-  makeExploreDraggable(row, { kind: "section", place });
-  head.append(row);
-  wrapper.append(head);
-  if (open) {
-    const body = document.createElement("div");
-    body.className = "section-body";
-    body.append(...renderExploreList(place));
-    wrapper.append(body);
-  }
-  return wrapper;
-}
-
-// Dragging in an area: an item before or after another, onto a section's
-// heading (to the top of it), or onto a list's add box (to the end); a
-// section before or after another, or onto one's middle to go inside it.
-let exploreDrag = null;
-
-function makeExploreDraggable(row, drag) {
-  row.draggable = true;
-  row.addEventListener("dragstart", (event) => {
-    exploreDrag = { ...drag, row };
-    row.classList.add("dragging");
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", row.querySelector(".title")?.textContent || "");
-  });
-  row.addEventListener("dragend", () => {
-    row.classList.remove("dragging");
-    exploreDrag = null;
-    markExploreDrop(null);
-  });
-}
-
-function exploreDropAt(event) {
-  if (!exploreDrag) return null;
-  const element = event.target.closest?.(".row[data-kind], .add-line[data-place]");
-  if (!element || element === exploreDrag.row || element.matches(".is-done, .editing")) return null;
-  const rect = element.getBoundingClientRect();
-  const y = (event.clientY - rect.top) / rect.height;
-  if (exploreDrag.kind === "item") {
-    return { element, mode: element.dataset.kind !== "item" ? "into" : y < 0.5 ? "before" : "after" };
-  }
-  if (element.dataset.kind !== "section" || within(placeOf(element), exploreDrag.place)) return null;
-  return { element, mode: y < 0.25 ? "before" : y > 0.75 ? "after" : "into" };
-}
-
-function markExploreDrop(target) {
-  for (const marked of roadmapTopics.querySelectorAll(".drop-before, .drop-after, .drop-into")) {
-    marked.classList.remove("drop-before", "drop-after", "drop-into");
-  }
-  target?.element.classList.add(`drop-${target.mode}`);
-}
-
-function dropInExplore(drag, { element, mode }) {
-  const to = placeOf(element);
-  if (mode === "into" && element.dataset.kind === "section") setSectionOpen(to, true);
-  if (drag.kind === "section") {
-    if (mode === "into") moveSectionTo(drag.place, to);
-    else moveSectionTo(drag.place, to.slice(0, -1), { beside: to, after: mode === "after" });
-    return;
-  }
-  changeExplore((areas) => {
-    const list = exploreNode(areas, to);
-    const anchor = element.dataset.kind === "item" ? list.items[Number(element.dataset.index)] : null;
-    const [moved] = exploreNode(areas, drag.place).items.splice(drag.index, 1);
-    if (anchor) list.items.splice(list.items.indexOf(anchor) + (mode === "after" ? 1 : 0), 0, moved);
-    else if (element.dataset.kind === "section") list.items.unshift(moved);
-    else list.items.push(moved);
-  });
-}
-
-roadmapTopics.addEventListener("dragover", (event) => {
-  if (!exploreDrag) return;
-  const target = exploreDropAt(event);
-  markExploreDrop(target);
-  if (target) event.preventDefault();
-});
-
-// Chrome names nothing it leaves for, so only a pointer outside the list clears the marker.
-roadmapTopics.addEventListener("dragleave", (event) => {
-  const rect = roadmapTopics.getBoundingClientRect();
-  if (exploreDrag && (event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom)) {
-    markExploreDrop(null);
-  }
-});
-
-roadmapTopics.addEventListener("drop", (event) => {
-  const target = exploreDropAt(event);
-  if (!target) return;
-  event.preventDefault();
-  const drag = exploreDrag;
-  markExploreDrop(null);
-  dropInExplore(drag, target);
-});
-
-// Right-click beside an area's lines for a new section.
-$(".main-area").addEventListener("contextmenu", (event) => {
-  const areaIndex = state.view === "roadmap" ? currentAreaIndex() : -1;
-  if (areaIndex < 0 || event.target.closest(".row, .add-line, button, a, [contenteditable], dialog, .context-menu")) return;
-  event.preventDefault();
-  openMenu(event, [{ label: "New section", onPick: () => startNewSection([areaIndex]) }]);
-});
-
-function renderRoadmap() {
-  if (!state.roadmap) return;
-  const areas = exploreAreas();
-  if (state.roadmapTopic && !areas.some((area) => area.name === state.roadmapTopic)) {
-    state.roadmapTopic = "";
-    history.replaceState(null, "", "/?view=roadmap");
-  }
-  updateRoadmapCounts();
-  updateRoadmapHeading();
-  const areaIndex = currentAreaIndex();
-  redrawList(roadmapTopics, areaIndex >= 0 ? renderExploreArea(areaIndex) : renderExploreAreas());
-}
 
 function renderCard(doc) {
   const card = document.createElement("button");
@@ -3353,7 +2033,7 @@ function autoSizeTitle(input) {
 }
 
 // A note's folded sections (the block IDs of their headings), remembered in
-// this browser like Explore's closed sections; folding never changes the note.
+// this browser; folding never changes the note.
 function foldedSections(path) {
   try {
     const ids = JSON.parse(localStorage.getItem(`zetesis.note.folded.${path}`) || "[]");
@@ -3990,10 +2670,6 @@ async function deleteNote(path) {
   }
 }
 
-// openRoadmapEditor / saveRoadmapEditor retained for compatibility but not used in UI
-async function openRoadmapEditor() {}
-async function saveRoadmapEditor(event) { event.preventDefault(); }
-
 function selectDocument(doc, { edit = false } = {}) {
   if (!confirmDiscardEditor(() => selectDocument(doc, { edit }))) return;
   closeEditorSession();
@@ -4190,7 +2866,7 @@ function getHomeFolders() {
 }
 
 // A folder or note result, or with `key` and `open`, another kind of place
-// (Explore and its areas and items, Following).
+// (the Exploration Roadmap, Following).
 function renderHomeResult({ kind, title, meta = "", doc = null, folderPath = "", key = "", open = null }) {
   const button = document.createElement("button");
   button.type = "button";
@@ -4236,11 +2912,7 @@ function appendHomeSuggestionGroup(label, results) {
   homeSuggestions.append(group);
 }
 
-let homeExploreLoad = null;
-
-// `keepSelection` keeps the selected result when the results are redrawn
-// for the same query (once Explore has loaded).
-function renderHomeSuggestions(query, { keepSelection = false } = {}) {
+function renderHomeSuggestions(query) {
   state.query = query.trim();
   homeSuggestions.replaceChildren();
   const normalized = state.query.toLocaleLowerCase();
@@ -4269,17 +2941,14 @@ function renderHomeSuggestions(query, { keepSelection = false } = {}) {
       folderPath: folder.path,
     }));
 
-  // Explore, Roadmap and Following by their names (or the Following note's
+  // The Exploration Roadmap and Following by their names (or the Following note's
   // title), from the start of the name, so that "in" finds the Inbox before
-  // Following.
+  // Following; "road" finds the roadmap too.
   const named = (name) => name.toLocaleLowerCase().startsWith(normalized);
   const followingNote = state.documents.find((doc) => doc.collection === FOLLOWING_TOPIC);
   const pages = [];
-  if (named("Explore")) {
-    pages.push(renderHomeResult({ kind: "explore", title: "Explore", key: "section:explore", open: () => openExploreResult() }));
-  }
-  if (named("Roadmap")) {
-    pages.push(renderHomeResult({ kind: "map", title: "Roadmap", key: "section:map", open: () => switchToMap() }));
+  if (named("Exploration Roadmap") || named("Roadmap")) {
+    pages.push(renderHomeResult({ kind: "map", title: "Exploration Roadmap", key: "section:map", open: () => switchToMap() }));
   }
   if (named("Following") || (followingNote && named(followingNote.title))) {
     pages.push(renderHomeResult({
@@ -4302,81 +2971,17 @@ function renderHomeSuggestions(query, { keepSelection = false } = {}) {
       doc,
     }));
 
-  // Explore's areas and sections, then its items (open ones first), by what they read.
-  if (!state.roadmap && !homeExploreLoad) {
-    homeExploreLoad = loadRoadmap()
-      .then(() => {
-        if (state.view === "home" && state.query) renderHomeSuggestions(searchInput.value, { keepSelection: true });
-      })
-      .catch(() => {})
-      .finally(() => {
-        homeExploreLoad = null;
-      });
-  }
-  const lists = exploreAreas().flatMap((area, index) => exploreLists(area, [index]));
-  const exploreResults = lists
-    .filter(({ list, place }) => matches(place.length === 1 ? `${list.name} Explore` : list.name))
-    .sort((a, b) => a.place.length - b.place.length || rank(a.list.name, "") - rank(b.list.name, ""))
-    .slice(0, 6)
-    .map(({ list, place }) => renderHomeResult({
-      kind: "area",
-      title: list.name,
-      meta: ["Explore", ...exploreTrail(place.slice(0, -1))].join(" / "),
-      key: place.length === 1 ? `area:${list.name}` : `section:${place.join(".")}`,
-      open: () => openExploreResult(place),
-    }));
-  const items = lists
-    .flatMap(({ list, place }) => list.items.map((item, index) => ({ place, item, index, text: plainTitle(item.title) })))
-    .filter(({ text }) => matches(text))
-    .sort((a, b) => a.item.done - b.item.done || rank(a.text, "") - rank(b.text, ""))
-    .slice(0, 8)
-    .map(({ place, item, index, text }) => renderHomeResult({
-      kind: item.done ? "done" : "item",
-      title: text,
-      meta: `Explore / ${exploreTrail(place).join(" / ")}${item.done ? " · done" : ""}`,
-      key: `item:${place.join(".")}:${index}`,
-      open: () => openExploreResult(place, index),
-    }));
-
   appendHomeSuggestionGroup("Pages", pages);
   appendHomeSuggestionGroup("Topics", folders);
   appendHomeSuggestionGroup("Notes", notes);
-  appendHomeSuggestionGroup("Explore", [...exploreResults, ...items]);
-  const found = pages.length + folders.length + notes.length + exploreResults.length + items.length;
-  if (keepSelection && nav.position >= 0) showNav();
-  else setNav(found ? 0 : -1);
+  const found = pages.length + folders.length + notes.length;
+  setNav(found ? 0 : -1);
   if (!found) {
     const empty = document.createElement("div");
     empty.className = "home-empty";
     empty.textContent = "No matches.";
     homeSuggestions.append(empty);
   }
-}
-
-// Open Explore from a search result at `place`: the list of areas, an area, a
-// section in one (open, with its heading selected), or an item, selected.
-async function openExploreResult(place = [], itemIndex = -1) {
-  const areaName = place.length ? exploreAreas()[place[0]]?.name ?? "" : "";
-  for (let depth = 2; depth <= place.length; depth += 1) setSectionOpen(place.slice(0, depth), true);
-  await switchToRoadmap({ topic: areaName, syncUrl: false });
-  if (state.view !== "roadmap" || state.roadmapTopic !== areaName) return;
-  const params = new URLSearchParams({ view: "roadmap" });
-  if (areaName) params.set("topic", areaName);
-  history.pushState(null, "", `/?${params}`);
-  let key = place.length > 1 ? `section:${place.join(".")}` : "";
-  if (itemIndex >= 0) {
-    key = `item:${place.join(".")}:${itemIndex}`;
-    const doneKey = exploreTrail(place).join("/");
-    if (exploreNode(exploreAreas(), place)?.items[itemIndex]?.done && !exploreDoneOpen(doneKey)) {
-      setExploreDoneOpen(doneKey, true);
-      renderRoadmap();
-    }
-  }
-  const position = key ? navRows().findIndex((row) => rowKey(row) === key) : -1;
-  if (position < 0) return;
-  document.activeElement?.blur?.();
-  document.body.classList.add("keyboard-nav");
-  setNav(position, key);
 }
 
 function openHomeFolder(folderPath, { syncUrl = true } = {}) {
@@ -4447,6 +3052,16 @@ function applyDeepLink() {
   }
 }
 
+// Trash and Explore are gone; their old addresses open the start page, or the note that was open
+// over them.
+function dropRetiredView(params) {
+  if (!["trash", "roadmap"].includes(params.get("view"))) return;
+  params.delete("view");
+  params.delete("topic");
+  const rest = params.toString();
+  history.replaceState(null, "", rest ? `/?${rest}` : "/");
+}
+
 async function initialize() {
   try {
     const res = await fetch("/api/catalog");
@@ -4461,18 +3076,14 @@ async function initialize() {
     buildFolderTree(state.documents);
 
     const params = new URLSearchParams(location.search);
-    // For Explore's count in the sidebar, and its areas and items in search.
-    if (params.get("view") !== "roadmap") loadRoadmap().catch(() => {});
-    if (params.get("view") === "roadmap") {
-      await switchToRoadmap({ topic: params.get("topic") || "", syncUrl: false });
-    } else if (params.get("view") === "map") {
+    if (params.get("view") === "map") {
       switchToMap({ syncUrl: false });
     } else if (params.get("view") === "following") {
       // Following used to be its own page; its note opens instead.
       switchToHome({ syncUrl: true, focus: false });
       openFollowingNote();
     } else {
-      if (params.get("view") === "trash") history.replaceState(null, "", "/");
+      dropRetiredView(params);
       if (params.has("note")) {
         const target = params.get("note");
         if (state.documents.some((doc) => doc.path === target)) applyDeepLink();
@@ -4522,7 +3133,6 @@ noteViewer.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeNoteViewer();
 });
-navRoadmap.addEventListener("click", () => switchToRoadmap({ topic: "" }));
 navMap.addEventListener("click", () => switchToMap());
 navFollowing.addEventListener("click", openFollowingNote);
 $("#new-note").addEventListener("click", openNewNoteDialog);
@@ -4562,7 +3172,7 @@ $("#backup-button").addEventListener("click", () => {
 
 $("#search-input").addEventListener("input", (e) => {
   window.clearTimeout(state.searchTimer);
-  // Out of sight (in Explore), the box isn't searching anything.
+  // Out of sight (in the Exploration Roadmap, until ⌘F), the box isn't searching anything.
   if (searchBar.hidden) return;
   const q = e.target.value;
   if (state.view === "map") {
@@ -4600,12 +3210,6 @@ $("#refresh-button").addEventListener("click", async () => {
       updateList();
     }
 
-    state.roadmap = null;
-    if (state.view === "roadmap") {
-      await switchToRoadmap({ topic: state.roadmapTopic });
-    } else {
-      loadRoadmap().catch(() => {});
-    }
     if (state.view === "map") await loadMap();
 
     showToast("App data refreshed");
@@ -4697,13 +3301,7 @@ window.addEventListener("pageshow", (event) => {
 
 window.addEventListener("popstate", () => {
   const params = new URLSearchParams(location.search);
-  if (params.get("view") === "trash") history.replaceState(null, "", "/");
-  if (params.get("view") === "roadmap") {
-    const topic = params.get("topic") || "";
-    if (!topic) state.roadmapTopicFromIndex = false;
-    switchToRoadmap({ topic, syncUrl: false });
-    return;
-  }
+  dropRetiredView(params);
   if (params.get("view") === "map") {
     switchToMap({ syncUrl: false });
     return;
@@ -4736,7 +3334,6 @@ window.addEventListener("mouseup", (event) => {
 const MENU_COMMANDS = {
   search: () => startSearch(false),
   find: () => (noteViewer.open ? "page" : startSearch(true)),
-  explore: () => switchToRoadmap({ topic: "" }),
   roadmap: () => switchToMap(),
   following: () => openFollowingNote(),
   newNote: () => openNewNoteDialog(),

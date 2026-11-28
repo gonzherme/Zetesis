@@ -24,10 +24,9 @@ Imported Org and Markdown text is then converted into Zetesis' block format (see
 - **Block editor**: A note page is the editing surface. Write paragraphs, headings, lists, checklists, quotes, definition and other callouts, code, tables, dividers, images, files, and embeds; format text inline; and reorder blocks by dragging. Changes save automatically.
 - **Organize notes**: Topics and their folders are virtual locations managed by Zetesis (see [Organizing the sidebar](#organizing-the-sidebar)). Drag notes onto a folder to move them, or up and down in a folder's list to arrange them; the order is saved. New and moved notes start at the top.
 - **Permanent deletion**: Zetesis asks for confirmation before permanently deleting a note and its app-managed copy or attachment.
-- **Full-text search**: Search titles, note paths, and note content. `⌘ L` (or `⌘ K`) searches all your notes from anywhere in the app, along with Explore's areas and items, and finds **Explore**, **Roadmap** and **Following** by name. `⌘ F` searches the folder you're in, including its subfolders, or the folder of the open note; outside a folder it searches everything. In Zetesis, `⌘ F` replaces the browser's find-in-page, except in an open note, where it's the browser's find and searches the note's text. As you type, the top result is selected; `⌃ N`/`⌃ P` (or `↓`/`↑`) move through the results and Enter opens one. Press `?` for all the [keyboard shortcuts](#keyboard).
+- **Full-text search**: Search titles, note paths, and note content. `⌘ L` (or `⌘ K`) searches all your notes from anywhere in the app, and finds the **Exploration Roadmap** and **Following** by name. `⌘ F` searches the folder you're in, including its subfolders, or the folder of the open note; outside a folder it searches everything. In Zetesis, `⌘ F` replaces the browser's find-in-page, except in an open note, where it's the browser's find and searches the note's text. As you type, the top result is selected; `⌃ N`/`⌃ P` (or `↓`/`↑`) move through the results and Enter opens one. Press `?` for all the [keyboard shortcuts](#keyboard).
 - **PDF reader**: PDFs open in a dedicated viewer where you can save highlights.
-- **Explore**: A simple list of the areas you want to explore, like Mathematics or Operating Systems, each with a checklist of things to read, watch, or try.
-- **Roadmap**: A map of boxes of text joined by arrows, like a mind map, for thinking through where you're headed; see [Roadmap](#roadmap).
+- **Exploration Roadmap**: A map of boxes of text joined by arrows, like a mind map, for thinking through where you're headed; see [Exploration Roadmap](#exploration-roadmap).
 - **Following**: A note of your own for the sites, people, and channels you follow, written and organized however you like.
 - **Export backup**: Download a ZIP containing the SQLite database, the original notes tree, and files added to notes (bottom of the sidebar).
 - **Automatic Dark Mode**: Seamlessly matches your macOS light/dark appearance preference.
@@ -81,50 +80,9 @@ Double-click a folder to rename it. Drag a folder to rearrange the sidebar: drop
 
 The **⋯** button beside a folder's title has the same actions, and right-clicking a note in the list opens or deletes it.
 
-## Explore
+## Exploration Roadmap
 
-**Explore** lists your areas, one per line. Type in **New area** and press Enter to add one; drag areas to reorder them; right-click one to rename or delete it. Open an area to see its items, again one per line:
-
-Lists work like Ergon's tasks:
-
-- The cursor starts in the box at the bottom. Type and press Enter to add an item; the box wraps long text the way the item will show it, and stays ready for the next one. Pasted text comes in as one line.
-- Click anywhere on an item to edit it, with the cursor where you clicked. Enter saves (or, with nothing changed, checks the item off), Escape cancels, and clearing it deletes it.
-- Check an item off and it moves to **done** at the bottom; uncheck it to bring it back.
-- Drag items to reorder them. Right-click an item to edit it, check it off, move it to a section or another area, or delete it.
-- To link part of an item, click it, select the words (double-click selects one), and paste a web address: they become a link. Pasting over a link changes where it goes. This works in **Add item** too, and `⌘ Z` undoes it. A pasted address with nothing selected goes in as is and shows as a link.
-- Links stay links while you edit. They're stored in the text as `[[https://example.com][words]]`; `[[file:path/to/note][words]]` links a note in Zetesis, which opens in the reader.
-- From the keyboard: `⌃ N`/`⌃ P` (or `↑` from the box, then `↓`/`↑`, `j`/`k`) select an item; Enter checks it off; `e` edits it; `⌥ ↑`/`⌥ ↓` move it; `⌫` deletes it; `n` returns to the box. While editing, `⌃ N`/`⌃ P` save and move on. Escape clears the box, or, when it's empty, goes back: from an area to Explore, and from Explore to search.
-
-### Sections
-
-Group an area's items into sections, such as **Transformers** under Machine Learning, and sections into sections (up to 5 deep). An area shows its own items first, then its sections, each with its items, its own **Add item** box, the sections inside it, and what's done in it.
-
-- **Make one**: type `# Transformers` in an **Add item** box and press Enter. The box shows it in bold before you do. In an area's box, it makes a section in the area; in a section's box, a section inside that one. Or use **New section** in the **⋯** menu or on right-clicking beside the lines; **New section inside** on right-clicking a section; or **Move to › New section…** on right-clicking an item, which makes the section with that item in it.
-- **Fill it**: drag an item onto a section's heading (it goes first in the section), between items in it, or onto its **Add item** box (it goes last); or right-click the item and pick the section under **Move to**.
-- **Open and close it**: click its heading, or select it and press Enter. Each heading shows how many items are left in it, sections inside included. Zetesis remembers which are closed on this computer.
-- **Arrange it**: drag a heading onto another's top or bottom edge to put it before or after, or onto its middle to put it inside. `⌥ ↑`/`⌥ ↓` move a selected section past the one beside it. Right-click a heading to rename it (or select it and press `e`), move it, or delete it with what's in it (**Undo** puts it back).
-- With an item or heading selected, `n` goes to that section's **Add item** box.
-
-Two sections in one place can't share a name, and a section's name can't start with `TODO`, `DONE`, `NEXT`, `IDEA`, `READING`, or `IN_PROGRESS`, or end in an Org `:tag:`; the outline would read it back as an item.
-
-Search (`⌘ L`) finds areas and sections by name and items by their words, showing where each is (`Explore / Machine Learning / Transformers`). Opening one shows its area with it selected, opening the sections around it. The **⋯** button beside an area's title adds a section, or renames or deletes the area. Deleting an item, section, or area shows **Undo** for a few seconds.
-
-Explore is stored in SQLite as an Org outline, `* Area` headings with `** TODO item` or `** DONE item` under them, and written to `notes/roadmap.org` when it changes. A section is a plain heading one level below its area or section, with its items and sections one level below it:
-
-```org
-* Machine Learning
-** TODO Probabilistic graphical models
-** Transformers
-*** TODO Attention Is All You Need
-*** Implementations
-**** TODO nanoGPT
-```
-
-Outlines from earlier versions still load: their tagged headings and detail bullets read as plain items, and a `Link:` detail becomes a link on the item. The outline as it was before Explore was simplified is kept in the database's `app_meta` table under `roadmap_content_before_simple`.
-
-## Roadmap
-
-**Roadmap** in the sidebar is a space you can move around in, where you write boxes of text and join them with arrows, like a mind map.
+**Exploration Roadmap** in the sidebar is a space you can move around in, where you write boxes of text and join them with arrows, like a mind map.
 
 - **Add a box** by double-clicking anywhere, or pressing `n`. Type, then press `Enter`; `⇧ Enter` starts a new line. `Esc` throws a new box away.
 - **Join boxes** by dragging from the dot on a box's right edge onto another box. Let go on empty space instead, and a new box starts there, already joined. With a box selected, `Tab` adds a box joined to it, to its right; `Tab` while writing does the same, so a chain of ideas can be typed out in one go. Two boxes are joined once, whichever way the arrow points.
@@ -150,15 +108,14 @@ Press `?` (or **Shortcuts** at the bottom of the sidebar) for the list.
 | Keys | Does |
 |---|---|
 | `⌘ L` (or `⌘ K`) | Search all notes |
-| `⌘ F` | Search the folder you're in. In an open note, find text in the note; in Roadmap, find boxes |
-| `⌃ N` `⌃ P` (or `↓` `↑`) | Next or previous search result, note, or item; also in menus, including the editor's `/` menu |
-| Enter | Open the selection, check an item off, or save an edit |
-| Escape | Go back a level: an Explore area to Explore, a folder to the folder above it, and Explore or a topic to search. It first cancels an edit or clears a search or add box; in an open note, it only closes the note |
-| `e` | Edit or rename the selection |
-| `⌥ ↑` `⌥ ↓` | Move the selected item (Explore) |
-| `⌫` | Delete the selected item (Explore), or the selected box or arrow (Roadmap) |
-| `n` | Back to the add box (Explore), or add a box (Roadmap) |
-| `Tab` | Add a box joined to the selected one (Roadmap) |
+| `⌘ F` | Search the folder you're in. In an open note, find text in the note; in the Exploration Roadmap, find boxes |
+| `⌃ N` `⌃ P` (or `↓` `↑`) | Next or previous search result or note; also in menus, including the editor's `/` menu |
+| Enter | Open the selection, or save an edit |
+| Escape | Go back a level: a folder to the folder above it, and a topic or the Exploration Roadmap to search. It first cancels an edit or clears a search; in an open note, it only closes the note |
+| `e` or Enter | Edit the selected box (Exploration Roadmap) |
+| `⌫` | Delete the selected box or arrow (Exploration Roadmap) |
+| `n` | Add a box (Exploration Roadmap) |
+| `Tab` | Add a box joined to the selected one (Exploration Roadmap) |
 | `⌘ S` | Save the open note now |
 
 ## Start the App

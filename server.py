@@ -57,9 +57,8 @@ MAC_APP = Path.home() / "Applications" / "Zetesis.app"
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework"
               "/Support/lsregister")
 PRESENCE_CLIENT_RE = re.compile(r"^[0-9a-f-]{8,64}$")
-# Roadmap, in the sidebar: a map of boxes of text joined by arrows, like a mind map. (Its code says
-# "map"; "roadmap" in the code is what the sidebar calls Explore.) Deleted boxes and arrows are kept a
-# while for Undo.
+# The Exploration Roadmap, in the sidebar: a map of boxes of text joined by arrows, like a mind map. (Its
+# code says "map".) Deleted boxes and arrows are kept a while for Undo.
 MAP_ID_RE = re.compile(r"^[0-9a-f-]{8,64}$")
 MAX_MAP_BOX_TEXT = 2000
 MAX_MAP_DISTANCE = 1_000_000
@@ -131,135 +130,6 @@ TRACKED_COLLECTIONS = {
     "life": "Life",
     "poker": "Poker",
 }
-
-ROADMAP_FILE = NOTES_DIR / "roadmap.org"
-
-
-ROADMAP_STATUS_RE = re.compile(r"^(NEXT|TODO|IDEA|DONE|READING|IN_PROGRESS)\s+(.*)$")
-ROADMAP_TAGS_RE = re.compile(r"\s+:[A-Za-z0-9_:]+:\s*$")
-ROADMAP_LINK_RE = re.compile(r"^\s*-\s+link:\s*(\[\[[^\]]+\]\]|https?://\S+)\s*$", re.I)
-ROADMAP_MAX_AREAS = 500
-ROADMAP_MAX_ITEMS = 2000
-ROADMAP_MAX_SECTIONS = 200
-# Sections inside sections, counting from the area's own.
-ROADMAP_MAX_DEPTH = 5
-
-
-def _parse_roadmap(content: str | None = None) -> dict:
-    """Explore's outline: `* Area` headings holding `** TODO/DONE Item` lines.
-
-    A plain subheading is a section: it holds the items and sections one
-    level below it, and an area or section lists its items before its
-    sections. Older outlines also tagged items by medium and gave them detail
-    bullets. A tagged heading still reads as an item; details are dropped,
-    except that a `Link:` detail becomes a link on the item's title.
-    """
-    if content is None:
-        content = _get_setting("roadmap_content", "")
-    areas = []
-    # (level, list) for the area and the sections open at this line.
-    open_lists: list[tuple[int, dict]] = []
-    item = None
-    for line in content.splitlines():
-        heading = re.match(r"^(\*+)\s+(.*?)\s*$", line)
-        if heading:
-            item = None
-            level, text = len(heading.group(1)), heading.group(2)
-            if level == 1:
-                area = {"name": ROADMAP_TAGS_RE.sub("", text).strip() or "Untitled", "items": [], "sections": []}
-                areas.append(area)
-                open_lists = [(1, area)]
-                continue
-            if not open_lists:
-                continue
-            while open_lists[-1][0] >= level:
-                open_lists.pop()
-            parent = open_lists[-1][1]
-            tagged = bool(ROADMAP_TAGS_RE.search(text))
-            text = ROADMAP_TAGS_RE.sub("", text).strip()
-            status = ROADMAP_STATUS_RE.match(text)
-            if status or tagged:
-                item = {"title": status.group(2).strip() if status else text, "done": bool(status and status.group(1) == "DONE")}
-                parent["items"].append(item)
-            elif len(open_lists) <= ROADMAP_MAX_DEPTH:
-                name = text or "Untitled"
-                # Two sections with one name (written by hand) become one.
-                section = next((s for s in parent["sections"] if s["name"].casefold() == name.casefold()), None)
-                if section is None:
-                    section = {"name": name, "items": [], "sections": []}
-                    parent["sections"].append(section)
-                open_lists.append((level, section))
-            continue
-        link = ROADMAP_LINK_RE.match(line)
-        if link and item and "[[" not in item["title"]:
-            target = link.group(1)
-            target = target[2:-2].split("][", 1)[0] if target.startswith("[[") else target
-            item["title"] = f"[[{target}][{item['title']}]]"
-    return {"areas": areas}
-
-
-def _one_line(value, limit: int) -> str:
-    return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
-
-
-def _clean_roadmap_list(payload, depth: int) -> dict | None:
-    """A validated area (depth 0) or section, with the sections inside it, or None."""
-    if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
-        return None
-    sections = payload.get("sections", [])
-    name = _one_line(payload.get("name"), 100)
-    if (not name or not isinstance(sections, list) or len(payload["items"]) > ROADMAP_MAX_ITEMS
-            or len(sections) > ROADMAP_MAX_SECTIONS or (sections and depth >= ROADMAP_MAX_DEPTH)):
-        return None
-    # A section named like an item would read back as one.
-    if depth and (ROADMAP_STATUS_RE.match(name) or ROADMAP_TAGS_RE.search(name)):
-        return None
-    items = []
-    for item in payload["items"]:
-        if not isinstance(item, dict):
-            return None
-        # Long enough for a few links' addresses in an item's text.
-        title = _one_line(item.get("title"), 2000)
-        if title:
-            items.append({"title": title, "done": bool(item.get("done"))})
-    cleaned, names = [], set()
-    for section in sections:
-        section = _clean_roadmap_list(section, depth + 1)
-        if section is None or section["name"].casefold() in names:
-            return None
-        names.add(section["name"].casefold())
-        cleaned.append(section)
-    return {"name": name, "items": items, "sections": cleaned}
-
-
-def _clean_roadmap(payload) -> list[dict] | None:
-    """Validated areas from a client, or None if they are malformed."""
-    if not isinstance(payload, list) or len(payload) > ROADMAP_MAX_AREAS:
-        return None
-    areas, names = [], set()
-    for area in payload:
-        area = _clean_roadmap_list(area, 0)
-        if area is None or area["name"].casefold() in names:
-            return None
-        names.add(area["name"].casefold())
-        areas.append(area)
-    return areas
-
-
-def _serialize_roadmap(areas: list[dict]) -> str:
-    lines = ["#+title: Explore", ""]
-
-    def write(entry: dict, level: int) -> None:
-        lines.append(f"{'*' * level} {entry['name']}")
-        for item in entry["items"]:
-            lines.append(f"{'*' * (level + 1)} {'DONE' if item['done'] else 'TODO'} {item['title']}")
-        for section in entry["sections"]:
-            write(section, level + 1)
-
-    for area in areas:
-        write(area, 1)
-        lines.append("")
-    return "\n".join(lines)
 
 
 def _read_text(path: Path) -> str:
@@ -568,13 +438,6 @@ def initialize_database(convert_bodies: bool = True) -> None:
                 _create_following_note(connection)
             _set_setting(connection, "following_note_created", "1")
 
-        # Explore became a flat list of items; keep the outline from before.
-        roadmap = connection.execute("SELECT value FROM app_meta WHERE key = 'roadmap_content'").fetchone()
-        if roadmap and not connection.execute(
-            "SELECT 1 FROM app_meta WHERE key = 'roadmap_content_before_simple'"
-        ).fetchone():
-            _set_setting(connection, "roadmap_content_before_simple", roadmap["value"])
-
     if not convert_bodies:
         return
     # Idempotent: converts only bodies that are missing (or whose legacy
@@ -614,8 +477,6 @@ def _import_notes(connection: sqlite3.Connection) -> None:
              modified, modified, excerpt),
         )
 
-    if ROADMAP_FILE.is_file():
-        _set_setting(connection, "roadmap_content", ROADMAP_FILE.read_text(encoding="utf-8", errors="replace"))
     _set_setting(connection, "initial_import_complete", "1")
 
 
@@ -1239,10 +1100,6 @@ class ZetesisHandler(BaseHTTPRequestHandler):
             self._serve_static(unquote(parsed.path.removeprefix("/static/")))
         elif parsed.path == "/api/catalog":
             self._catalog()
-        elif parsed.path == "/api/roadmap":
-            self._send_json(_parse_roadmap())
-        elif parsed.path == "/api/roadmap/source":
-            self._send_json({"content": _get_setting("roadmap_content", "")})
         elif parsed.path == "/api/map":
             self._send_json(_map())
         elif parsed.path == "/api/search":
@@ -1316,21 +1173,6 @@ class ZetesisHandler(BaseHTTPRequestHandler):
 
         if parsed.path == "/api/notes":
             self._update_note(params.get("path", [""])[0], payload)
-        elif parsed.path == "/api/roadmap":
-            areas = _clean_roadmap(payload.get("areas"))
-            if areas is None:
-                self._error("Explore needs areas with distinct names, each with items and sections. "
-                            "Sections in one place need distinct names that don't start with TODO or DONE, "
-                            f"and go {ROADMAP_MAX_DEPTH} deep at most.")
-                return
-            content = _serialize_roadmap(areas)
-            with _database() as connection:
-                _set_setting(connection, "roadmap_content", content)
-            try:
-                ROADMAP_FILE.write_text(content, encoding="utf-8")
-            except OSError:
-                pass
-            self._send_json(_parse_roadmap(content))
         else:
             self._error("Not found", 404)
 

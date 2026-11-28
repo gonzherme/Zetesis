@@ -1,10 +1,10 @@
 "use strict";
 
-// Roadmap: a map of boxes of text joined by arrows, on a space that pans and zooms, like a mind map.
+// The Exploration Roadmap: a map of boxes of text joined by arrows, on a space that pans and zooms, like a mind map.
 // Right-clicking a box opens its note, a window over the map written in the same editor as a note.
 // Boxes and arrows are kept by the server; where you are on the map, and how near, is this browser's
-// own. Loaded before app.js, whose state, toast and search box it uses once Roadmap is open. (Its code
-// says "map": "roadmap" in app.js is what the sidebar calls Explore.)
+// own. Loaded before app.js, whose state, toast and search box it uses once the roadmap is open. (Its
+// code says "map".)
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MAP_GRID = 24;
@@ -110,9 +110,9 @@ function mapWrite(method, path, body) {
 async function fetchMap() {
   const response = await fetch("/api/map", { cache: "no-store" });
   // A server started before Roadmap existed doesn't know it.
-  if (response.status === 404) throw new Error("Roadmap needs Zetesis's server restarted.");
+  if (response.status === 404) throw new Error("The Exploration Roadmap needs Zetesis's server restarted.");
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || "Roadmap couldn't be loaded.");
+  if (!response.ok) throw new Error(payload.error || "The Exploration Roadmap couldn't be loaded.");
   mapData.boxes = payload.boxes;
   mapData.arrows = payload.arrows;
   mapData.loaded = true;

@@ -497,11 +497,7 @@ h1 { margin: 0; font: 500 28px/1.25 var(--serif); letter-spacing: -.02em; color:
   .reader-content { --reader-top: 20px; padding: var(--reader-top) 16px 32px; }
 }
 
-/* Plain lists (Explore): rows like Ergon's tasks */
-.roadmap-view { flex: 1; max-width: var(--column); width: 100%; margin: 0 auto; }
-.roadmap-view[hidden] { display: none !important; }
-
-/* Roadmap: boxes joined by arrows, on a map that pans and zooms (map.js). It fills the main area under
+/* Exploration Roadmap: boxes joined by arrows, on a map that pans and zooms (map.js). It fills the main area under
    the page's title, which lets presses through to the map except on its links and buttons. */
 body.map-mode .main-area { position: relative; overflow: hidden; }
 body.map-mode .page-heading, body.map-mode .search-bar { position: relative; z-index: 3; }
@@ -533,7 +529,7 @@ body.map-mode .page-heading :is(a, button) { pointer-events: auto; }
    places and sizes it; its title moves it, and its corner resizes it. The left padding leaves room for
    the editor's block handle. */
 .map-note { position: absolute; z-index: 4; min-width: 320px; min-height: 200px; display: flex; flex-direction: column; overflow: hidden; resize: both; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow); cursor: auto; touch-action: auto; user-select: text; -webkit-user-select: text; }
-.map-note-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 14px 14px 8px 63px; cursor: grab; user-select: none; -webkit-user-select: none; }
+.map-note-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 28px 18px 12px 63px; cursor: grab; user-select: none; -webkit-user-select: none; }
 .map-note.dragging .map-note-head { cursor: grabbing; }
 /* The size of a note's own title. */
 .map-note-title { flex: 1; min-width: 0; overflow: hidden; color: var(--heading); font: 500 clamp(26px, 3.4vw, 34px)/1.25 var(--serif); letter-spacing: -.03em; text-overflow: ellipsis; white-space: nowrap; }
@@ -546,60 +542,8 @@ body.map-mode .page-heading :is(a, button) { pointer-events: auto; }
 .map-zoom button { min-width: 28px; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13px; }
 .map-zoom button:hover { background: var(--hover-bg); color: var(--ink); }
 #list-count { display: none !important; }
-.plain-list .rows { margin: 0; padding: 0; list-style: none; }
-.plain-list .row { position: relative; min-height: 38px; display: flex; align-items: flex-start; gap: 10px; padding: 9px 8px; border-radius: 8px; cursor: default; user-select: none; -webkit-user-select: none; }
-.plain-list .row:hover { background: var(--hover-bg); }
-.plain-list .area-row, .plain-list .section-row { cursor: pointer; }
-.plain-list .row.dragging { opacity: .4; }
-.plain-list .row.drop-before::before, .plain-list .row.drop-after::after { position: absolute; left: 8px; right: 8px; height: 2px; content: ''; border-radius: 1px; background: var(--green); pointer-events: none; }
-.plain-list .row.drop-before::before { top: -1px; }
-.plain-list .row.drop-after::after { bottom: -1px; }
-.plain-list .title { flex: 1; min-width: 0; line-height: 20px; overflow-wrap: anywhere; }
-.plain-list .row:not(.area-row):not(.section-row) .title { cursor: text; }
-.plain-list .title[contenteditable] { outline: 0; cursor: text; }
-.plain-list .row.editing { background: var(--panel); box-shadow: 0 0 0 1px var(--border-strong); user-select: text; -webkit-user-select: text; }
-.plain-list .row.editing .meta, .plain-list .row.editing .actions { display: none; }
-.plain-list .title a { color: var(--green); text-underline-offset: 2px; cursor: pointer; }
-.plain-list .row.is-done .title a { color: inherit; }
-.plain-list .row.editing .title a { cursor: text; }
-.plain-list .meta { flex: none; color: var(--soft); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.plain-list .check { flex: none; width: 18px; height: 18px; margin: 1px 0 0; display: grid; place-items: center; padding: 0; border: 1.5px solid var(--border-strong); border-radius: 50%; background: transparent; color: transparent; transition: background .12s, border-color .12s; }
-.plain-list .check:hover { border-color: var(--green); }
-.plain-list .check svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.4; }
-.plain-list .is-done .check { border-color: var(--green); background: var(--green); color: var(--panel); }
-.plain-list .is-done .title { color: var(--soft); text-decoration: line-through; }
-.plain-list .actions { --row-bg: var(--hover-bg); position: absolute; top: 4px; right: 4px; display: flex; opacity: 0; padding-left: 16px; background: linear-gradient(to right, transparent, var(--row-bg) 14px); }
-.plain-list .row.nav-selected .actions { --row-bg: var(--selected-bg); }
-.plain-list .row:not(.editing):hover .actions { opacity: 1; }
-.plain-list .action { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
-.plain-list .action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
-.plain-list .action:hover { background: var(--border-strong); color: var(--ink); }
-/* Add boxes wrap like the lines they become (Ergon's). */
-.add-line { align-items: flex-start; }
-.add-line .add-mark { margin-top: 10px; }
-.add-line .add-box { flex: 1; min-width: 0; min-height: 38px; padding: 9px 10px 9px 0; outline: 0; color: var(--ink); line-height: 20px; overflow-wrap: anywhere; cursor: text; }
-.add-line .add-box.is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--soft); pointer-events: none; }
-.add-line .add-box a { color: var(--green); text-underline-offset: 2px; cursor: text; }
-.add-line:focus-within .add-mark { color: var(--green); }
-.add-line.is-heading .add-box { font-weight: 600; }
-
-/* Sections in an Explore area: a heading to open or close, then its list, indented. */
-.explore-section { margin-top: 2px; }
-.plain-list .section-row .title { font-weight: 600; }
-.section-row .caret { flex: none; width: 18px; height: 20px; display: grid; place-items: center; margin-right: -4px; padding: 0; border: 0; background: transparent; color: var(--soft); }
-.section-row .caret svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .15s ease; }
-.section-row.is-open .caret svg, .section-row.editing .caret svg { transform: rotate(90deg); }
-.section-body { margin-left: 16px; padding-left: 8px; border-left: 1px solid var(--border); }
-.plain-list .row.drop-into, .add-line.drop-into { border-radius: 8px; box-shadow: inset 0 0 0 2px var(--green); }
-
-/* The row selected from the keyboard (search results, notes, Explore) */
-.plain-list .row.nav-selected, .note-card.nav-selected, .home-result.nav-selected { background: var(--selected-bg); }
-body.keyboard-nav .plain-list .row:not(.nav-selected):hover, body.keyboard-nav .note-card:not(.nav-selected):not(.selected):hover, body.keyboard-nav .home-result:not(.nav-selected):hover { background: transparent; }
-body.keyboard-nav .plain-list .actions { display: none; }
-.done-toggle { margin: 10px 0 2px 8px; padding: 2px 0; border: 0; background: transparent; color: var(--soft); font-size: 12px; }
-.done-toggle:hover { color: var(--muted); }
-.roadmap-empty { padding: 10px 8px; color: var(--soft); }
-.roadmap-retry { display: block; margin: 12px 0 0; padding: 6px 14px; border: 1px solid var(--border-strong); border-radius: 6px; background: transparent; color: var(--ink); font-size: 13px; }
-.roadmap-retry:hover { background: var(--hover-bg); }
+/* The row selected from the keyboard (search results, notes) */
+.note-card.nav-selected, .home-result.nav-selected { background: var(--selected-bg); }
+body.keyboard-nav .note-card:not(.nav-selected):not(.selected):hover, body.keyboard-nav .home-result:not(.nav-selected):hover { background: transparent; }
 
 

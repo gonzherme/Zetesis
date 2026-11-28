@@ -10,7 +10,7 @@
     <link rel="manifest" href="/static/manifest.webmanifest">
     <link rel="stylesheet" href="/static/styles.css">
     <script src="/static/editor/zetesis-editor.js" defer></script>
-    <!-- Before app.js, so Roadmap's map is there when app.js opens it. -->
+    <!-- Before app.js, so the Exploration Roadmap is there when app.js opens it. -->
     <script src="/static/map.js" defer></script>
     <script src="/static/app.js" defer></script>
   </head>
@@ -22,12 +22,8 @@
             <button class="nav-row active" id="nav-search" type="button" aria-current="page">
               <span>Search</span>
             </button>
-            <button class="nav-row" id="nav-roadmap" type="button">
-              <span>Explore</span>
-              <span class="nav-count" id="roadmap-count">—</span>
-            </button>
             <button class="nav-row" id="nav-map" type="button">
-              <span>Roadmap</span>
+              <span>Exploration Roadmap</span>
             </button>
             <button class="nav-row" id="nav-following" type="button">
               <span>Following</span>
@@ -41,7 +37,7 @@
         </div>
         <div class="sidebar-footer">
           <button id="backup-button" type="button" title="Download a copy of your notes database">Export backup</button>
-          <button id="refresh-button" type="button" title="Reload your notes and Explore">Refresh</button>
+          <button id="refresh-button" type="button" title="Reload your notes">Refresh</button>
           <button id="help-button" type="button">Shortcuts <kbd>?</kbd></button>
         </div>
       </aside>
@@ -70,7 +66,7 @@
 
         <div class="search-bar home-search-bar" id="search-bar-container">
           <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg>
-          <input id="search-input" type="search" placeholder="Search notes, topics, and Explore" autocomplete="off" spellcheck="false" aria-label="Search notes, topics, and Explore">
+          <input id="search-input" type="search" placeholder="Search notes and topics" autocomplete="off" spellcheck="false" aria-label="Search notes and topics">
           <button id="clear-search" class="clear-search" type="button" aria-label="Clear search" hidden>×</button>
         </div>
 
@@ -95,12 +91,7 @@
           <div id="reader-content" class="reader-content" tabindex="-1" hidden></div>
         </dialog>
 
-        <!-- Explore: areas to explore and their resources -->
-        <div class="roadmap-view" id="roadmap-view" hidden>
-          <div id="roadmap-topics"></div>
-        </div>
-
-        <!-- Roadmap: boxes of text joined by arrows, on a map that pans and zooms (map.js) -->
+        <!-- Exploration Roadmap: boxes of text joined by arrows, on a map that pans and zooms (map.js) -->
         <div class="map" id="map" hidden>
           <div class="map-plane" id="map-plane">
             <svg class="map-arrows" aria-hidden="true">
@@ -173,21 +164,18 @@
             <h2>Shortcuts</h2>
             <dl>
               <dt><kbd>⌘ L</kbd></dt><dd>Search all notes (also <kbd>⌘ K</kbd>)</dd>
-              <dt><kbd>⌘ F</kbd></dt><dd>Search the folder you're in. In a note, find text in the note; in Roadmap, find boxes</dd>
-              <dt><kbd>⌃ N</kbd> <kbd>⌃ P</kbd></dt><dd>Next or previous result, note, or item (or <kbd>↓</kbd> <kbd>↑</kbd>)</dd>
-              <dt><kbd>Enter</kbd></dt><dd>Open it, check an item off, or save an edit</dd>
-              <dt><kbd>Esc</kbd></dt><dd>Go back a level: an Explore area to Explore, a folder to the one above, then to search. In a note, it closes the note</dd>
-              <dt><kbd>e</kbd></dt><dd>Edit or rename</dd>
-              <dt><kbd>⌥ ↑</kbd> <kbd>⌥ ↓</kbd></dt><dd>Move the selected item (Explore)</dd>
-              <dt><kbd>⌫</kbd></dt><dd>Delete the selected item (Explore), or box or arrow (Roadmap)</dd>
-              <dt><kbd>n</kbd></dt><dd>Add an item (Explore)</dd>
-              <dt><kbd>#</kbd> name</dt><dd>Typed in an add box, makes a section (Explore)</dd>
+              <dt><kbd>⌘ F</kbd></dt><dd>Search the folder you're in. In a note, find text in the note; in the Exploration Roadmap, find boxes</dd>
+              <dt><kbd>⌃ N</kbd> <kbd>⌃ P</kbd></dt><dd>Next or previous result or note (or <kbd>↓</kbd> <kbd>↑</kbd>)</dd>
+              <dt><kbd>Enter</kbd></dt><dd>Open it, or save an edit</dd>
+              <dt><kbd>Esc</kbd></dt><dd>Go back a level: a folder to the one above, then to search. In a note, it closes the note</dd>
+              <dt><kbd>e</kbd> or <kbd>Enter</kbd></dt><dd>Edit the selected box (Exploration Roadmap)</dd>
+              <dt><kbd>⌫</kbd></dt><dd>Delete the selected box or arrow (Exploration Roadmap)</dd>
               <dt><kbd>⌘ S</kbd></dt><dd>Save the open note now</dd>
               <dt><kbd>/</kbd></dt><dd>Insert a block, in a note</dd>
-              <dt><kbd>n</kbd> or double-click</dt><dd>Add a box (Roadmap)</dd>
-              <dt><kbd>Tab</kbd></dt><dd>Add a box joined to the selected one (Roadmap)</dd>
-              <dt><kbd>⇧ Enter</kbd></dt><dd>New line in a box (Roadmap)</dd>
-              <dt>Right-click</dt><dd>Open or close a box's note (Roadmap)</dd>
+              <dt><kbd>n</kbd> or double-click</dt><dd>Add a box (Exploration Roadmap)</dd>
+              <dt><kbd>Tab</kbd></dt><dd>Add a box joined to the selected one (Exploration Roadmap)</dd>
+              <dt><kbd>⇧ Enter</kbd></dt><dd>New line in a box (Exploration Roadmap)</dd>
+              <dt>Right-click</dt><dd>Open or close a box's note (Exploration Roadmap)</dd>
             </dl>
           </div>
         </div>
