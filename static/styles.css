@@ -312,7 +312,9 @@ h1 { margin: 0; font: 500 28px/1.25 var(--serif); letter-spacing: -.02em; color:
 .zx-editor-content ::selection { background: rgba(94, 163, 120, .28); }
 .zx-editor-content ul[data-type="taskList"] { padding-left: 2px; list-style: none; }
 .zx-editor-content ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: 8px; }
-.zx-editor-content ul[data-type="taskList"] li > label { flex: 0 0 auto; margin-top: 3px; user-select: none; }
+/* The checkbox is centred in a box one line tall, so it sits level with the item's first line in every
+   browser; left on the text's baseline, Safari (and so the Mac app) drew it a few pixels low. */
+.zx-editor-content ul[data-type="taskList"] li > label { flex: 0 0 auto; height: 1lh; display: flex; align-items: center; user-select: none; }
 .zx-editor-content ul[data-type="taskList"] li > label input { width: 14px; height: 14px; margin: 0; accent-color: var(--green); }
 .zx-editor-content ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
 .zx-editor-content ul[data-type="taskList"] li[data-checked="true"] > div > p { color: var(--soft); text-decoration: line-through; }
